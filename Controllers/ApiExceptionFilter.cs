@@ -2,10 +2,12 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Npgsql;
+using StudioManagement.Services;
 
 namespace StudioManagement.Controllers;
 
-// Geçersiz giriş, bulunamayan kayıt ve veritabanı hatasını farklı HTTP durumlarıyla döndürür.
+// Geçersiz giriş (400), bulunamayan kayıt (404), kayıt çakışması (409) ve
+// veritabanı hatasını (503) farklı HTTP durumlarıyla döndürür.
 public class ApiExceptionFilter : IExceptionFilter
 {
     public void OnException(ExceptionContext context)
@@ -14,6 +16,10 @@ public class ApiExceptionFilter : IExceptionFilter
         {
             ValidationException => StatusCodes.Status400BadRequest,
             KeyNotFoundException => StatusCodes.Status404NotFound,
+            ConflictException => StatusCodes.Status409Conflict,
+            // Servis kontrolünden sonra başka bir istek kaydı bağlarsa son sözü veritabanı söyler.
+            PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.UniqueViolation }
+                => StatusCodes.Status409Conflict,
             NpgsqlException => StatusCodes.Status503ServiceUnavailable,
             _ => 0
         };
@@ -22,8 +28,14 @@ public class ApiExceptionFilter : IExceptionFilter
         context.Result = new ObjectResult(new ProblemDetails
         {
             Status = status,
-            Title = status switch { 400 => "Giriş geçersiz.", 404 => "Kayıt bulunamadı.", _ => "Veritabanı işlemi tamamlanamadı." },
-            Detail = status == 503 ? "Backend veritabanı bağlantısını ve şemasını kontrol edin." : context.Exception.Message
+            Title = status switch { 400 => "Giriş geçersiz.", 404 => "Kayıt bulunamadı.", 409 => "İşlem mevcut kayıtlarla çakışıyor.", _ => "Veritabanı işlemi tamamlanamadı." },
+            Detail = context.Exception switch
+            {
+                // Veritabanının ham hata metni istemciye gönderilmez.
+                PostgresException when status == 409 => "Kayıt başka kayıtlara bağlı veya aynı kayıt zaten var. Listeyi yenileyip tekrar deneyin.",
+                NpgsqlException => "Backend veritabanı bağlantısını ve şemasını kontrol edin.",
+                _ => context.Exception.Message
+            }
         }) { StatusCode = status };
         context.ExceptionHandled = true;
     }

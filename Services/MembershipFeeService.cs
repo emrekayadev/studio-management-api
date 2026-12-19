@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using System.Globalization;
 using StudioManagement.DTOs;
 using StudioManagement.Models;
 using StudioManagement.Repositories;
@@ -22,7 +21,7 @@ public class MembershipFeeService(IStudioRepository repository, MemberService me
     public MembershipDueDto GetDue(int id, string period)
     {
         var member = members.GetRequiredMember(id);
-        ValidatePeriod(period);
+        InputRules.Period(period);
         var due = repository.GetDue(id, period);
         // Kayıt yoksa sadece önerilen tutar gösterilir; ödeme yapılmış sayılmaz.
         return new MembershipDueDto(id, period, due?.Amount ?? member.MonthlyFee,
@@ -32,17 +31,10 @@ public class MembershipFeeService(IStudioRepository repository, MemberService me
     public MembershipDueDto UpdateDue(int id, string period, MembershipDueRequest request)
     {
         members.GetRequiredMember(id);
-        ValidatePeriod(period);
+        InputRules.Period(period);
         var amount = InputRules.Money(request.Amount, "Dönem tutarı");
         if (request.IsPaid is null) throw new ValidationException("isPaid alanı zorunludur.");
         repository.SaveDue(new MembershipDue(id, period, amount, request.IsPaid.Value));
         return GetDue(id, period);
-    }
-
-    private static void ValidatePeriod(string period)
-    {
-        if (period.Length != 7 || !DateOnly.TryParseExact(period + "-01", "yyyy-MM-dd",
-                CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-            throw new ValidationException("Dönem yyyy-MM biçiminde olmalıdır; örnek: 2026-12.");
     }
 }

@@ -8,17 +8,19 @@ namespace StudioManagement.Repositories;
 public class MockStudioRepository : IStudioRepository
 {
     private readonly object gate = new();
-    private readonly List<Room> rooms = [new(1, "Salon 1"), new(2, "Salon 2"), new(3, "Salon 3")];
-    private readonly List<Trainer> trainers = [new(1, "Ece", 600), new(2, "Deniz", 550), new(3, "Ada", 650), new(4, "Can", 500)];
-    private readonly List<LessonType> lessonTypes = [new(1, "Reformer"), new(2, "Mat Pilates"), new(3, "Yoga")];
-    private readonly List<Member> members = Enumerable.Range(1, 12)
-        .Select(id => new Member(id, $"Örnek Üye {id:00}", 1800)).ToList();
-    private readonly List<Enrollment> enrollments = Enumerable.Range(1, 12)
-        .Select(id => new Enrollment(id, (id - 1) % 3 + 1)).ToList();
+    private readonly List<Room> rooms = [new(1, "Ring A"), new(2, "Ring B"), new(3, "Antrenman Alanı")];
+    private readonly List<Trainer> trainers = [new(1, "Ece", 600), new(2, "Deniz", 650), new(3, "Mert", 700), new(4, "İpek", 550)];
+    private readonly List<LessonType> lessonTypes = [new(1, "Başlangıç Boks"), new(2, "Kick Boks"),
+        new(3, "İleri Seviye Boks"), new(4, "Sparring"), new(5, "Kondisyon"), new(6, "Kum Torbası")];
+    private readonly List<Member> members = new[] { "Ada", "Can", "Ela", "Mina", "Ali", "Ege", "Su",
+        "Arda", "Nil", "Lara", "Mert", "Ekin", "Selin", "Kerem" }
+        .Select((name, index) => new Member(index + 1, name, 1800)).ToList();
+    private readonly List<Enrollment> enrollments = Enumerable.Range(1, 14)
+        .Select(id => new Enrollment(id, (id - 1) % 6 + 1)).ToList();
     private readonly List<Session> sessions;
     private readonly List<MembershipDue> dues;
-    private int nextSessionId = 5;
-    private int nextMemberId = 13;
+    private int nextSessionId = 7;
+    private int nextMemberId = 15;
     private readonly StudioClock clock;
     private readonly bool dailyDemoDates;
     private readonly DateOnly seedDate;
@@ -31,9 +33,11 @@ public class MockStudioRepository : IStudioRepository
         seedDate = today;
         sessions = [
             new(1, today, new TimeOnly(17, 0), 1, 1, 1),
-            new(2, today, new TimeOnly(18, 0), 2, 2, 2),
-            new(3, today.AddDays(1), new TimeOnly(10, 0), 3, 3, 3),
-            new(4, today.AddDays(-1), new TimeOnly(16, 0), 1, 1, 4)
+            new(2, today, new TimeOnly(18, 0), 5, 3, 4),
+            new(3, today, new TimeOnly(19, 0), 4, 2, 2),
+            new(4, today, new TimeOnly(20, 0), 2, 1, 3),
+            new(5, today.AddDays(1), new TimeOnly(10, 0), 3, 2, 2),
+            new(6, today.AddDays(-1), new TimeOnly(16, 0), 6, 3, 4)
         ];
         var period = today.ToString("yyyy-MM", CultureInfo.InvariantCulture);
         dues = [new(1, period, 1800, true), new(2, period, 1800, false)];
