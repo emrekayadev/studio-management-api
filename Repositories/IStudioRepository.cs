@@ -8,10 +8,26 @@ public interface IStudioRepository
 {
     // Salon, eğitmen ve ders türü
     IReadOnlyList<Room> GetRooms();
+    Room? GetRoom(int id);
+    Room AddRoom(string name);
+    void UpdateRoom(Room room);
+    void DeleteRoom(int id);
     IReadOnlyList<Trainer> GetTrainers();
     Trainer? GetTrainer(int id);
+    Trainer AddTrainer(string name, decimal hourlyFee);
     void UpdateTrainer(Trainer trainer);
+    void DeleteTrainer(int id);
     IReadOnlyList<LessonType> GetLessonTypes();
+    LessonType? GetLessonType(int id);
+    LessonType AddLessonType(string name);
+    void UpdateLessonType(LessonType lessonType);
+    void DeleteLessonType(int id);
+
+    // Silmeden önce sorulan bağlı kayıt sayıları
+    int CountSessionsByRoom(int roomId);
+    int CountSessionsByTrainer(int trainerId);
+    int CountSessionsByLessonType(int lessonTypeId);
+    int CountEnrollmentsByLessonType(int lessonTypeId);
 
     // Ders programı
     IReadOnlyList<Session> GetSessions(DateOnly? date = null, int? roomId = null);

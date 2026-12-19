@@ -23,14 +23,39 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
 
     // Salon, eğitmen ve ders türü
     public IReadOnlyList<Room> GetRooms() => Query("SELECT id, name FROM studio.rooms ORDER BY id",
-        row => new Room(row.GetInt32(0), row.GetString(1)));
+        ReadRoom);
+    public Room? GetRoom(int id) => Query("SELECT id, name FROM studio.rooms WHERE id = @id", ReadRoom, ("id", id)).SingleOrDefault();
+    public Room AddRoom(string name) => Query("INSERT INTO studio.rooms (name) VALUES (@name) RETURNING id, name",
+        ReadRoom, ("name", name)).Single();
+    public void UpdateRoom(Room room) => Update("UPDATE studio.rooms SET name = @name WHERE id = @id",
+        ("name", room.Name), ("id", room.Id));
+    public void DeleteRoom(int id) => Update("DELETE FROM studio.rooms WHERE id = @id", ("id", id));
+
     public IReadOnlyList<Trainer> GetTrainers() => Query("SELECT id, name, hourly_fee FROM studio.trainers ORDER BY id", ReadTrainer);
     public Trainer? GetTrainer(int id) => Query("SELECT id, name, hourly_fee FROM studio.trainers WHERE id = @id",
         ReadTrainer, ("id", id)).SingleOrDefault();
-    public void UpdateTrainer(Trainer trainer) => Update("UPDATE studio.trainers SET hourly_fee = @fee WHERE id = @id",
-        ("fee", trainer.HourlyFee), ("id", trainer.Id));
+    public void UpdateTrainer(Trainer trainer) => Update("UPDATE studio.trainers SET name = @name, hourly_fee = @fee WHERE id = @id",
+        ("name", trainer.Name), ("fee", trainer.HourlyFee), ("id", trainer.Id));
+    public Trainer AddTrainer(string name, decimal hourlyFee) => Query("""
+        INSERT INTO studio.trainers (name, hourly_fee) VALUES (@name, @fee) RETURNING id, name, hourly_fee
+        """, ReadTrainer, ("name", name), ("fee", hourlyFee)).Single();
+    public void DeleteTrainer(int id) => Update("DELETE FROM studio.trainers WHERE id = @id", ("id", id));
+
     public IReadOnlyList<LessonType> GetLessonTypes() => Query("SELECT id, name FROM studio.lesson_types ORDER BY id",
-        row => new LessonType(row.GetInt32(0), row.GetString(1)));
+        ReadLessonType);
+    public LessonType? GetLessonType(int id) => Query("SELECT id, name FROM studio.lesson_types WHERE id = @id",
+        ReadLessonType, ("id", id)).SingleOrDefault();
+    public LessonType AddLessonType(string name) => Query("INSERT INTO studio.lesson_types (name) VALUES (@name) RETURNING id, name",
+        ReadLessonType, ("name", name)).Single();
+    public void UpdateLessonType(LessonType lessonType) => Update("UPDATE studio.lesson_types SET name = @name WHERE id = @id",
+        ("name", lessonType.Name), ("id", lessonType.Id));
+    public void DeleteLessonType(int id) => Update("DELETE FROM studio.lesson_types WHERE id = @id", ("id", id));
+
+    // Silmeden önce sorulan bağlı kayıt sayıları: satırlar taşınmaz, saymayı veritabanı yapar.
+    public int CountSessionsByRoom(int roomId) => Count("SELECT count(*) FROM studio.sessions WHERE room_id = @id", roomId);
+    public int CountSessionsByTrainer(int trainerId) => Count("SELECT count(*) FROM studio.sessions WHERE trainer_id = @id", trainerId);
+    public int CountSessionsByLessonType(int lessonTypeId) => Count("SELECT count(*) FROM studio.sessions WHERE lesson_type_id = @id", lessonTypeId);
+    public int CountEnrollmentsByLessonType(int lessonTypeId) => Count("SELECT count(*) FROM studio.enrollments WHERE lesson_type_id = @id", lessonTypeId);
 
     // Ders programı
     public IReadOnlyList<Session> GetSessions(DateOnly? date = null, int? roomId = null)
@@ -126,6 +151,9 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
         foreach (var parameter in parameters) command.Parameters.AddWithValue(parameter.Name, parameter.Value);
         return command;
     }
+    private int Count(string sql, int id) => Query(sql, row => (int)row.GetInt64(0), ("id", id)).Single();
+    private static Room ReadRoom(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1));
+    private static LessonType ReadLessonType(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1));
     private static Trainer ReadTrainer(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1), row.GetDecimal(2));
     private static Member ReadMember(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1), row.GetDecimal(2));
     private static Session ReadSession(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetFieldValue<DateOnly>(1),
