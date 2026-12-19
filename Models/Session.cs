@@ -1,11 +1,11 @@
 namespace StudioManagement.Models;
 
-// Belirli bir tarih ve saatte hangi dersin, hangi salonda, hangi eğitmenle yapılacağını tutar.
+// Programdaki tek ders. Capacity, kesin kayıt alınabilecek kişi sayısıdır.
 public record Session(
     int Id,
     DateOnly Date,
     TimeOnly Time,
     int LessonTypeId,
     int RoomId,
-    int TrainerId
-);
+    int TrainerId,
+    int Capacity = 10);

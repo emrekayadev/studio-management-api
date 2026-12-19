@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace StudioManagement.DTOs;
 
-// Oturum ekleme veya güncelleme isteğini ve programa gönderilen yanıtları tanımlar.
+// Oturum ve katılımcı isteklerinin ve yanıtlarının JSON alanlarını tanımlar.
 public record TodaySessionDto(
     int Id,
     string Time,
@@ -19,7 +19,25 @@ public record SessionDto(
     int RoomId,
     string Room,
     int TrainerId,
-    string Trainer);
+    string Trainer,
+    int Capacity,
+    int Registered,
+    int Waiting);
+
+public record SessionMemberDto(int MemberId, string Name, bool IsWaiting);
+
+public record SessionMembersDto(
+    int SessionId,
+    int Capacity,
+    IReadOnlyList<SessionMemberDto> Members);
+
+public record MemberSessionDto(SessionDto Session, bool IsWaiting);
+
+public class SessionMemberRequest
+{
+    [Range(1, int.MaxValue, ErrorMessage = "Geçerli bir üye seçin.")]
+    public int MemberId { get; set; }
+}
 
 public class SessionRequest
 {
@@ -36,4 +54,6 @@ public class SessionRequest
     public int RoomId { get; set; }
     [Range(1, int.MaxValue, ErrorMessage = "Geçerli bir eğitmen kimliği girin.")]
     public int TrainerId { get; set; }
+    [Range(1, 200, ErrorMessage = "Kontenjan 1-200 arasında olmalıdır.")]
+    public int Capacity { get; set; } = 10;
 }

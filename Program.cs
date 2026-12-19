@@ -72,6 +72,7 @@ else
 }
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<SessionService>();
+builder.Services.AddScoped<SessionRegistrationService>();
 builder.Services.AddScoped<RoomService>();
 builder.Services.AddScoped<LessonTypeService>();
 builder.Services.AddScoped<TrainerService>();
@@ -94,7 +95,7 @@ if (provider == "Postgres")
     }
     catch (Exception error) when (error is NpgsqlException or ArgumentException or TimeoutException)
     {
-        throw new InvalidOperationException("PostgreSQL bağlantısı/şeması doğrulanamadı. Bağlantıyı, backend rolü yetkilerini ve database/01_schema.sql kurulumunu kontrol edin. Bellek moduna geçilmedi.");
+        throw new InvalidOperationException("PostgreSQL bağlantısı/şeması doğrulanamadı. Bağlantıyı, backend rolü yetkilerini ve database/01_schema.sql ile 02_upgrade.sql kurulumunu kontrol edin. Bellek moduna geçilmedi.");
     }
 }
 if (publicDemo)

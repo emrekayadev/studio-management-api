@@ -30,10 +30,18 @@ public interface IStudioRepository
     int CountEnrollmentsByLessonType(int lessonTypeId);
 
     // Ders programı
-    IReadOnlyList<Session> GetSessions(DateOnly? date = null, int? roomId = null);
+    IReadOnlyList<Session> GetSessions(DateOnly? startDate = null, DateOnly? endDate = null, int? roomId = null);
     Session? GetSession(int id);
     Session AddSession(Session session);
     void UpdateSession(Session session);
+    void DeleteSession(int id);
+
+    // Oturum katılımcıları; listeler kayıt sırasına göre gelir
+    IReadOnlyList<SessionRegistration> GetRegistrations(int sessionId);
+    IReadOnlyDictionary<int, int> CountRegistrations(IReadOnlyList<int> sessionIds);
+    IReadOnlyList<(Session Session, int Position)> GetMemberSessions(int memberId);
+    void AddRegistration(int sessionId, int memberId);
+    bool DeleteRegistration(int sessionId, int memberId);
 
     // Üye ve aylık aidat tutarı
     IReadOnlyList<Member> GetMembers();

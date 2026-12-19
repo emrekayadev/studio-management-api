@@ -18,10 +18,13 @@ public class MockStudioRepository : IStudioRepository
     private readonly List<Enrollment> enrollments = Enumerable.Range(1, 14)
         .Select(id => new Enrollment(id, (id - 1) % 6 + 1)).ToList();
     private readonly List<Session> sessions;
+    private readonly List<SessionRegistration> registrations =
+        [new(1, 1, 1), new(2, 1, 2), new(3, 1, 3), new(4, 2, 4), new(5, 3, 5), new(6, 3, 6), new(7, 3, 7)];
     private readonly List<MembershipDue> dues;
     private int nextRoomId = 4;
     private int nextTrainerId = 5;
     private int nextLessonTypeId = 7;
+    private int nextRegistrationId = 8;
     private int nextSessionId = 7;
     private int nextMemberId = 15;
     private readonly StudioClock clock;
@@ -37,7 +40,7 @@ public class MockStudioRepository : IStudioRepository
         sessions = [
             new(1, today, new TimeOnly(17, 0), 1, 1, 1),
             new(2, today, new TimeOnly(18, 0), 5, 3, 4),
-            new(3, today, new TimeOnly(19, 0), 4, 2, 2),
+            new(3, today, new TimeOnly(19, 0), 4, 2, 2, Capacity: 2),
             new(4, today, new TimeOnly(20, 0), 2, 1, 3),
             new(5, today.AddDays(1), new TimeOnly(10, 0), 3, 2, 2),
             new(6, today.AddDays(-1), new TimeOnly(16, 0), 6, 3, 4)
@@ -107,11 +110,11 @@ public class MockStudioRepository : IStudioRepository
     public int CountEnrollmentsByLessonType(int lessonTypeId) { lock (gate) return enrollments.Count(x => x.LessonTypeId == lessonTypeId); }
 
     // Ders programı
-    public IReadOnlyList<Session> GetSessions(DateOnly? date = null, int? roomId = null)
+    public IReadOnlyList<Session> GetSessions(DateOnly? startDate = null, DateOnly? endDate = null, int? roomId = null)
     {
         lock (gate) return sessions.Select(x => dailyDemoDates
             ? x with { Date = clock.Today.AddDays(x.Date.DayNumber - seedDate.DayNumber) } : x)
-            .Where(x => (!date.HasValue || x.Date == date) &&
+            .Where(x => (!startDate.HasValue || x.Date >= startDate) && (!endDate.HasValue || x.Date <= endDate) &&
             (!roomId.HasValue || x.RoomId == roomId)).OrderBy(x => x.Date).ThenBy(x => x.Time).ThenBy(x => x.Id).ToArray();
     }
     public Session? GetSession(int id) { lock (gate) return sessions.Find(x => x.Id == id); }
@@ -127,6 +130,45 @@ public class MockStudioRepository : IStudioRepository
     public void UpdateSession(Session session)
     {
         lock (gate) sessions[sessions.FindIndex(x => x.Id == session.Id)] = session;
+    }
+    public void DeleteSession(int id)
+    {
+        lock (gate)
+        {
+            registrations.RemoveAll(x => x.SessionId == id);
+            sessions.RemoveAll(x => x.Id == id);
+        }
+    }
+
+    // Oturum katılımcıları
+    public IReadOnlyList<SessionRegistration> GetRegistrations(int sessionId)
+    {
+        lock (gate) return registrations.Where(x => x.SessionId == sessionId).OrderBy(x => x.Id).ToArray();
+    }
+    public IReadOnlyDictionary<int, int> CountRegistrations(IReadOnlyList<int> sessionIds)
+    {
+        lock (gate) return registrations.Where(x => sessionIds.Contains(x.SessionId))
+            .GroupBy(x => x.SessionId).ToDictionary(x => x.Key, x => x.Count());
+    }
+    public IReadOnlyList<(Session Session, int Position)> GetMemberSessions(int memberId)
+    {
+        lock (gate) return registrations.Where(x => x.MemberId == memberId)
+            .Select(own => (Session: sessions.Find(x => x.Id == own.SessionId)!,
+                Position: registrations.Count(x => x.SessionId == own.SessionId && x.Id <= own.Id)))
+            .OrderByDescending(x => x.Session.Date).ThenBy(x => x.Session.Time).ThenBy(x => x.Session.Id).ToArray();
+    }
+    public void AddRegistration(int sessionId, int memberId)
+    {
+        lock (gate)
+        {
+            if (registrations.Exists(x => x.SessionId == sessionId && x.MemberId == memberId))
+                throw new ConflictException("Üye bu oturuma zaten kayıtlı.");
+            registrations.Add(new SessionRegistration(nextRegistrationId++, sessionId, memberId));
+        }
+    }
+    public bool DeleteRegistration(int sessionId, int memberId)
+    {
+        lock (gate) return registrations.RemoveAll(x => x.SessionId == sessionId && x.MemberId == memberId) > 0;
     }
 
     // Üye ve aylık aidat tutarı
@@ -153,6 +195,7 @@ public class MockStudioRepository : IStudioRepository
     {
         lock (gate)
         {
+            registrations.RemoveAll(x => x.MemberId == id);
             enrollments.RemoveAll(x => x.MemberId == id);
             dues.RemoveAll(x => x.MemberId == id && !x.IsPaid);
             members.RemoveAll(x => x.Id == id);
