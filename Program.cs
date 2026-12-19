@@ -4,19 +4,24 @@ using StudioManagement.Controllers;
 using StudioManagement.Repositories;
 using StudioManagement.Services;
 using Npgsql;
+using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Production, Render ve container her zaman sınırlı sınıf demosudur.
-var publicDemo = !builder.Environment.IsDevelopment()
+// Production, Render ve container internete açık kabul edilir.
+var isPublic = !builder.Environment.IsDevelopment()
     || builder.Configuration.GetValue<bool>("Demo:Public")
     || Environment.GetEnvironmentVariable("RENDER") == "true"
     || Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true";
 var provider = builder.Configuration["Storage:Provider"] ?? "Memory";
 if (provider is not ("Memory" or "Postgres"))
     throw new InvalidOperationException("Storage:Provider yalnızca Memory veya Postgres olabilir.");
-if (publicDemo && provider != "Memory")
-    throw new InvalidOperationException("Public demo yalnızca sentetik Memory verisiyle çalışır. Storage__Provider=Memory kullanın.");
+// İnternete açık iki çalışma biçimi vardır: parolayla korunan tam panel (Postgres) veya
+// yalnızca iki GET sunan sınırlı demo (Memory). Veritabanı parolasız olarak internete açılmaz.
+var panelPassword = builder.Configuration["Panel:Password"];
+if (isPublic && provider == "Postgres" && (panelPassword is null || panelPassword.Trim().Length < 10))
+    throw new InvalidOperationException("Canlı panel için Panel__Password ortam değişkeni en az 10 karakter olmalıdır.");
+var publicDemo = isPublic && provider == "Memory";
 
 var port = Environment.GetEnvironmentVariable("PORT");
 if (port is not null)
@@ -37,7 +42,19 @@ builder.Services.AddControllers(options => options.Filters.Add<ApiExceptionFilte
             });
     });
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    if (string.IsNullOrEmpty(panelPassword)) return;
+    // Swagger'da Authorize düğmesini açar; girilen panel parolası her isteğe eklenir.
+    options.AddSecurityDefinition("Panel", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.ApiKey, In = ParameterLocation.Header, Name = PanelAccess.Header, Description = "Panel parolası"
+    });
+    options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+    {
+        [new OpenApiSecuritySchemeReference("Panel", document)] = []
+    });
+});
 
 builder.Services.AddSingleton<StudioClock>();
 // Memory geçicidir ve uygulama yeniden başlayınca sıfırlanır; Postgres veriyi kalıcı saklar.
@@ -83,7 +100,7 @@ builder.Services.AddScoped<ReportService>();
 
 var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options => options.AddPolicy("React", policy =>
-    policy.WithOrigins(origins).WithMethods("GET", "POST", "PUT", "DELETE").WithHeaders("Content-Type")));
+    policy.WithOrigins(origins).WithMethods("GET", "POST", "PUT", "DELETE").WithHeaders("Content-Type", PanelAccess.Header).SetPreflightMaxAge(TimeSpan.FromHours(1))));
 
 var app = builder.Build();
 if (provider == "Postgres")
@@ -117,11 +134,29 @@ if (publicDemo)
         await next(context);
     });
 }
-if (app.Environment.IsDevelopment() && !publicDemo)
+if (!publicDemo)
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 app.UseCors("React");
+if (!string.IsNullOrEmpty(panelPassword))
+{
+    var access = new PanelAccess(panelPassword);
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api") && !access.IsValid(context.Request.Headers[PanelAccess.Header]))
+        {
+            // Parola denemelerini yavaşlatır.
+            if (context.Request.Headers.ContainsKey(PanelAccess.Header)) await Task.Delay(1000, context.RequestAborted);
+            await Results.Problem(statusCode: 401, title: "Panel parolası gerekli.",
+                detail: "Panel parolası eksik veya yanlış.").ExecuteAsync(context);
+            return;
+        }
+        await next(context);
+    });
+}
+// Barındırma hizmetinin "uygulama ayakta mı?" kontrolü; veri döndürmez.
+if (!publicDemo) app.MapGet("/health", () => "ok").ExcludeFromDescription();
 app.MapControllers();
 app.Run();

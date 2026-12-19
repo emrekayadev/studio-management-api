@@ -37,6 +37,17 @@ API http://localhost:5050, Swagger http://localhost:5050/swagger adresindedir. A
 
 Kalıcılık kontrolü: Swagger'da üye ekleyin, Supabase **Table Editor → studio.members** tablosunda görün, API'yi kapatıp açın ve `getMembers` ile tekrar okuyun.
 
+## Canlı yayın (Render)
+
+`render.yaml` API'yi ve arayüzü Render'ın ücretsiz planında birlikte yayınlar. Kurulumda iki gizli değer sorulur; ikisi de depoda tutulmaz:
+
+- `ConnectionStrings__StudioDatabase`: Supabase bağlantı dizesi
+- `Panel__Password`: panel parolası (en az 10 karakter)
+
+Panelde kullanıcı hesabı olmadığı için canlı API her `/api` isteğinde bu ortak parolayı ister (`PanelAccess`, `X-Panel-Key` başlığı); yoksa **401** döner. Veritabanı seçili ve parola ayarlanmamışsa canlı API açılmaz. Swagger'da **Authorize** düğmesine parola girilerek istek gönderilebilir. Bilgisayarda parola ayarlanmaz ve sorulmaz.
+
+Ücretsiz sunucu bir süre kullanılmayınca uyur; ilk istek bir dakikayı bulabilir.
+
 ## Mimari
 
 ```text
@@ -57,7 +68,7 @@ Controller (HTTP)  →  Service (iş kuralı)  →  IStudioRepository (veri)
 | Aidat | `DuesController`, `MembersController` | `MembershipFeeService` |
 | Rapor | `ReportsController` | `ReportService` |
 
-`ApiExceptionFilter` servis hatalarını HTTP yanıtına çevirir: geçersiz giriş **400**, olmayan kayıt **404**, mevcut kayıtla çakışma **409**, veritabanı hatası **503**.
+`ApiExceptionFilter` servis hatalarını HTTP yanıtına çevirir: geçersiz giriş **400**, eksik panel parolası **401**, olmayan kayıt **404**, mevcut kayıtla çakışma **409**, veritabanı hatası **503**.
 
 ## İş kuralları ve alınan kararlar
 
@@ -78,7 +89,7 @@ Controller (HTTP)  →  Service (iş kuralı)  →  IStudioRepository (veri)
 
 **Değiştirdiklerim:** örnek veri Torun Akademi'ye uyarlandı, ad/para/dönem kuralları `InputRules`'ta toplandı, hata filtresine 409 eklendi, program sorguları azaltıldı.
 
-**Eklediklerim:** ders ön koşulu; bütün silme işlemleri; sınıf, eğitmen ve ders türü ekleme/düzenleme; üye–oturum kaydı, kontenjan ve bekleme listesi; sınıf/eğitmen çakışma kontrolü; aidat takip uçları; haftalık ve aylık rapor; `02_upgrade.sql`; uçtan uca test.
+**Eklediklerim:** ders ön koşulu; bütün silme işlemleri; sınıf, eğitmen ve ders türü ekleme/düzenleme; üye–oturum kaydı, kontenjan ve bekleme listesi; sınıf/eğitmen çakışma kontrolü; aidat takip uçları; haftalık ve aylık rapor; `02_upgrade.sql`; uçtan uca test; canlı yayın ayarı ve panel parolası.
 
 Geliştirme sırasında yapay zekâ (Claude) desteği alındı.
 

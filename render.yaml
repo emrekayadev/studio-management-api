@@ -1,0 +1,32 @@
+# Render Blueprint: API'yi ve React arayüzünü birlikte yayınlar (ikisi de ücretsiz plan).
+# sync: false olan gizli değerler bu dosyaya yazılmaz; kurulum sırasında Render sorar.
+services:
+  - type: web
+    name: torun-akademi-emrekaya-api
+    runtime: docker
+    plan: free
+    region: singapore # Supabase veritabanı Tokyo'da; en yakın bölge
+    branch: developer
+    healthCheckPath: /health
+    envVars:
+      - key: Storage__Provider
+        value: Postgres
+      - key: Cors__AllowedOrigins__0
+        value: https://torun-akademi-emrekaya.onrender.com
+      - key: ConnectionStrings__StudioDatabase
+        sync: false
+      - key: Panel__Password
+        sync: false
+
+  - type: web
+    name: torun-akademi-emrekaya
+    runtime: static
+    repo: https://github.com/emrekayadev/studio-management-starter
+    branch: developer
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: VITE_API_URL
+        value: https://torun-akademi-emrekaya-api.onrender.com
