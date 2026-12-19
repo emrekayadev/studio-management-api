@@ -1,4 +1,6 @@
 // API başlarken depolamayı, servisleri, tarayıcı erişimini ve HTTP yollarını ayarlar.
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StudioManagement.Controllers;
 using StudioManagement.Repositories;
@@ -16,12 +18,9 @@ var isPublic = !builder.Environment.IsDevelopment()
 var provider = builder.Configuration["Storage:Provider"] ?? "Memory";
 if (provider is not ("Memory" or "Postgres"))
     throw new InvalidOperationException("Storage:Provider yalnızca Memory veya Postgres olabilir.");
-// İnternete açık iki çalışma biçimi vardır: parolayla korunan tam panel (Postgres) veya
-// yalnızca iki GET sunan sınırlı demo (Memory). Veritabanı parolasız olarak internete açılmaz.
-var panelPassword = builder.Configuration["Panel:Password"];
-if (isPublic && provider == "Postgres" && (panelPassword is null || panelPassword.Trim().Length < 10))
-    throw new InvalidOperationException("Canlı panel için Panel__Password ortam değişkeni en az 10 karakter olmalıdır.");
-var publicDemo = isPublic && provider == "Memory";
+// Canlıda ilk yönetici hesabını yalnızca kurulum kodunu bilen oluşturabilir.
+if (isPublic && (builder.Configuration["Setup:Code"]?.Trim().Length ?? 0) < 10)
+    throw new InvalidOperationException("Canlı yayın için Setup__Code ortam değişkeni en az 10 karakter olmalıdır.");
 
 var port = Environment.GetEnvironmentVariable("PORT");
 if (port is not null)
@@ -44,24 +43,31 @@ builder.Services.AddControllers(options => options.Filters.Add<ApiExceptionFilte
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
-    if (string.IsNullOrEmpty(panelPassword)) return;
-    // Swagger'da Authorize düğmesini açar; girilen panel parolası her isteğe eklenir.
-    options.AddSecurityDefinition("Panel", new OpenApiSecurityScheme
+    // Swagger'daki Authorize düğmesi: login yanıtındaki token buraya yapıştırılır.
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Type = SecuritySchemeType.ApiKey, In = ParameterLocation.Header, Name = PanelAccess.Header, Description = "Panel parolası"
+        Type = SecuritySchemeType.Http, Scheme = "bearer", Description = "POST /api/auth/login yanıtındaki token"
     });
     options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
     {
-        [new OpenApiSecuritySchemeReference("Panel", document)] = []
+        [new OpenApiSecuritySchemeReference("Bearer", document)] = []
     });
 });
+
+// Varsayılan kural: giriş yapılmadan hiçbir uç çalışmaz. Açık uçlar [AllowAnonymous] ile tek tek işaretlenir,
+// yalnızca yöneticiye ait olanlar [Authorize(Roles = ...)] ile ayrılır.
+builder.Services.AddAuthentication(TokenAuthenticationHandler.SchemeName)
+    .AddScheme<AuthenticationSchemeOptions, TokenAuthenticationHandler>(TokenAuthenticationHandler.SchemeName, null);
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
 builder.Services.AddSingleton<StudioClock>();
 // Memory geçicidir ve uygulama yeniden başlayınca sıfırlanır; Postgres veriyi kalıcı saklar.
 if (provider == "Memory")
 {
     builder.Services.AddSingleton<IStudioRepository>(services =>
-        new MockStudioRepository(services.GetRequiredService<StudioClock>(), publicDemo));
+        new MockStudioRepository(services.GetRequiredService<StudioClock>(), isPublic));
+    builder.Services.AddSingleton<IStaffRepository, MockStaffRepository>();
 }
 else
 {
@@ -81,6 +87,7 @@ else
         };
         builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(settings.ConnectionString));
         builder.Services.AddSingleton<IStudioRepository, PostgresStudioRepository>();
+        builder.Services.AddSingleton<IStaffRepository, PostgresStaffRepository>();
     }
     catch (ArgumentException)
     {
@@ -97,10 +104,13 @@ builder.Services.AddScoped<MemberService>();
 builder.Services.AddScoped<MemberLessonService>();
 builder.Services.AddScoped<MembershipFeeService>();
 builder.Services.AddScoped<ReportService>();
+builder.Services.AddScoped<PublicProgramService>();
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<StaffService>();
 
 var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options => options.AddPolicy("React", policy =>
-    policy.WithOrigins(origins).WithMethods("GET", "POST", "PUT", "DELETE").WithHeaders("Content-Type", PanelAccess.Header).SetPreflightMaxAge(TimeSpan.FromHours(1))));
+    policy.WithOrigins(origins).WithMethods("GET", "POST", "PUT", "DELETE").WithHeaders("Content-Type", "Authorization").SetPreflightMaxAge(TimeSpan.FromHours(1))));
 
 var app = builder.Build();
 if (provider == "Postgres")
@@ -116,47 +126,12 @@ if (provider == "Postgres")
         throw new InvalidOperationException("PostgreSQL bağlantısı/şeması doğrulanamadı. Bağlantıyı, backend rolü yetkilerini ve database/01_schema.sql ile 02_upgrade.sql kurulumunu kontrol edin. Bellek moduna geçilmedi.");
     }
 }
-if (publicDemo)
-{
-    app.Use(async (context, next) =>
-    {
-        var path = context.Request.Path.Value?.TrimEnd('/');
-        var allowedPath = string.Equals(path, "/api/dashboard/getDashboardSummary", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(path, "/api/sessions/getTodaySessions", StringComparison.OrdinalIgnoreCase);
-        var allowedMethod = HttpMethods.IsGet(context.Request.Method)
-            || (HttpMethods.IsOptions(context.Request.Method)
-                && context.Request.Headers.AccessControlRequestMethod == "GET");
-        if (!allowedPath || !allowedMethod)
-        {
-            context.Response.StatusCode = StatusCodes.Status404NotFound;
-            return;
-        }
-        await next(context);
-    });
-}
-if (!publicDemo)
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
+app.UseSwagger();
+app.UseSwaggerUI();
 app.UseCors("React");
-if (!string.IsNullOrEmpty(panelPassword))
-{
-    var access = new PanelAccess(panelPassword);
-    app.Use(async (context, next) =>
-    {
-        if (context.Request.Path.StartsWithSegments("/api") && !access.IsValid(context.Request.Headers[PanelAccess.Header]))
-        {
-            // Parola denemelerini yavaşlatır.
-            if (context.Request.Headers.ContainsKey(PanelAccess.Header)) await Task.Delay(1000, context.RequestAborted);
-            await Results.Problem(statusCode: 401, title: "Panel parolası gerekli.",
-                detail: "Panel parolası eksik veya yanlış.").ExecuteAsync(context);
-            return;
-        }
-        await next(context);
-    });
-}
+app.UseAuthentication();
+app.UseAuthorization();
 // Barındırma hizmetinin "uygulama ayakta mı?" kontrolü; veri döndürmez.
-if (!publicDemo) app.MapGet("/health", () => "ok").ExcludeFromDescription();
+app.MapGet("/health", () => "ok").AllowAnonymous().ExcludeFromDescription();
 app.MapControllers();
 app.Run();

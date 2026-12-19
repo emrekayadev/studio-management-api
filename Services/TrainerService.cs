@@ -7,7 +7,8 @@ namespace StudioManagement.Services;
 // Eğitmenleri ve saatlik ücretlerini yönetir; programda dersi olan eğitmen silinemez.
 public class TrainerService(IStudioRepository repository)
 {
-    public IReadOnlyList<TrainerDto> GetTrainers() => repository.GetTrainers().Select(ToDto).ToArray();
+    public IReadOnlyList<TrainerDto> GetTrainers(bool includeFees) => repository.GetTrainers()
+        .Select(x => new TrainerDto(x.Id, x.Name, includeFees ? x.HourlyFee : null)).ToArray();
     public TrainerDto GetById(int id) => ToDto(GetRequiredTrainer(id));
 
     // İki eğitmen aynı ada sahip olabilir; bu yüzden ad tekrarı engellenmez, kayıtlar Id ile ayrılır.

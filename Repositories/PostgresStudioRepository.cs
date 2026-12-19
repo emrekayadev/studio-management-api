@@ -15,6 +15,8 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
             SELECT id, name, prerequisite_id FROM studio.lesson_types LIMIT 0;
             SELECT id, session_date, start_time, lesson_type_id, room_id, trainer_id, capacity FROM studio.sessions LIMIT 0;
             SELECT id, session_id, member_id FROM studio.session_registrations LIMIT 0;
+            SELECT id, username, password_hash, role, is_active, failed_count, locked_until FROM studio.staff LIMIT 0;
+            SELECT token_hash, staff_id, expires_at FROM studio.staff_tokens LIMIT 0;
             SELECT id, name, monthly_fee FROM studio.members LIMIT 0;
             SELECT member_id, lesson_type_id FROM studio.enrollments LIMIT 0;
             SELECT member_id, period, amount, is_paid, paid_on FROM studio.membership_dues LIMIT 0;

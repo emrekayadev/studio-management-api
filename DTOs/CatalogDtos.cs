@@ -29,7 +29,8 @@ public class LessonTypeRequest : NameRequest
     public int? PrerequisiteId { get; set; }
 }
 
-public record TrainerDto(int Id, string Name, decimal HourlyFee);
+// HourlyFee yalnızca yöneticiye dolu gelir.
+public record TrainerDto(int Id, string Name, decimal? HourlyFee);
 
 public class TrainerRequest : NameRequest
 {

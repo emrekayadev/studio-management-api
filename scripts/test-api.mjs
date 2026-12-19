@@ -1,15 +1,19 @@
 // Çalışan API'yi uçtan uca dener. Kullanım: node scripts/test-api.mjs [http://localhost:5050]
+// Yönetici hesabı gerekir: TEST_KULLANICI=ad TEST_SIFRE=sifre node scripts/test-api.mjs
+// Boş bir Memory API'sinde hesap yoksa --kurulum ile geçici yönetici oluşturulur.
 // Eklediği bütün kayıtları sonunda siler; mevcut verilere dokunmaz, Supabase üzerinde de çalıştırılabilir.
 import assert from 'node:assert/strict';
 
-const base = (process.argv[2] || 'http://localhost:5050').replace(/\/$/, '');
+const base = (process.argv.slice(2).find((x) => x.startsWith('http')) || 'http://localhost:5050').replace(/\/$/, '');
 const tag = `Test ${Date.now()}`;
 let passed = 0;
+let token = '';
 
-async function call(method, path, body, expected = 200) {
+const auth = (value) => (value ? { Authorization: `Bearer ${value}` } : {});
+async function call(method, path, body, expected = 200, as = token) {
   const response = await fetch(`${base}/api/${path}`, {
     method,
-    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    headers: { ...auth(as), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await response.text();
@@ -28,6 +32,76 @@ async function check(name, run) {
 try {
   let room, otherRoom, lesson, trainer, second, third, session;
   const body = () => ({ date: '2099-03-04', time: '17.00', lessonTypeId: lesson.id, roomId: room.id, trainerId: trainer.id, capacity: 1 });
+
+  await check('Giriş: hesapsız istek 401, yanlış şifre 401, doğru şifre token verir', async () => {
+    const account = { username: process.env.TEST_KULLANICI, password: process.env.TEST_SIFRE };
+    const status = await call('GET', 'auth/getSetupStatus', undefined, 200, '');
+    if (status.needsSetup && process.argv.includes('--kurulum')) {
+      Object.assign(account, { username: 'test.yonetici', password: `${tag} şifre` });
+      await call('POST', 'auth/setup', { name: 'Test Yönetici', ...account }, 200, '');
+      await call('POST', 'auth/setup', { name: 'İkinci', username: 'ikinci', password: 'uzun-sifre' }, 409, '');
+    }
+    assert.ok(account.username && account.password, 'TEST_KULLANICI ve TEST_SIFRE verin veya boş API için --kurulum kullanın.');
+    for (const path of ['members/getMembers', 'reports/getRevenueReport', 'staff/getStaff', 'rooms/getRooms'])
+      await call('GET', path, undefined, 401, '');
+    await call('DELETE', 'members/deleteMember/1', undefined, 401, 'uydurma');
+    await call('POST', 'auth/login', { username: 'olmayan.kisi', password: 'yanlis-sifre' }, 401, '');
+    const login = await call('POST', 'auth/login', { ...account, username: account.username.toUpperCase() }, 200, '');
+    assert.equal(login.staff.role, 'yonetici');
+    assert.ok(!JSON.stringify(login).includes('Hash'));
+    token = login.token;
+  });
+
+  await check('Personel günlük işleri yapar; yönetici işlerinde 403 alır', async () => {
+    const request = { name: 'Test Personel', username: `t${Date.now()}`, role: 'personel', isActive: true };
+    await call('POST', 'staff/createStaff', { ...request, password: 'kisa' }, 400);
+    await call('POST', 'staff/createStaff', { ...request, role: 'patron', password: 'uzun-sifre-1' }, 400);
+    const staff = await call('POST', 'staff/createStaff', { ...request, password: 'uzun-sifre-1' }, 201);
+    later(`staff/deleteStaff/${staff.id}`);
+    await call('POST', 'staff/createStaff', { ...request, password: 'uzun-sifre-1' }, 409);
+    const login = (password, expected = 200) => call('POST', 'auth/login', { username: request.username, password }, expected, '');
+    let mine = (await login('uzun-sifre-1')).token;
+    await call('GET', 'members/getMembers', undefined, 200, mine);
+    assert.ok((await call('GET', 'trainers/getTrainers', undefined, 200, mine)).every((x) => x.hourlyFee === null));
+    await call('GET', 'reports/getRevenueReport', undefined, 403, mine);
+    await call('GET', 'staff/getStaff', undefined, 403, mine);
+    await call('POST', 'rooms/createRoom', { name: 'Olmaz' }, 403, mine);
+    await call('DELETE', 'dues/deleteDue/1/2026-12', undefined, 403, mine);
+    // Kendi şifresini değiştirince eski giriş kapanır.
+    await call('PUT', 'auth/changePassword', { currentPassword: 'yanlis', newPassword: 'uzun-sifre-2' }, 400, mine);
+    const changed = await call('PUT', 'auth/changePassword', { currentPassword: 'uzun-sifre-1', newPassword: 'uzun-sifre-2' }, 200, mine);
+    await call('GET', 'members/getMembers', undefined, 401, mine);
+    mine = changed.token;
+    await call('POST', 'auth/logout', {}, 204, mine);
+    await call('GET', 'members/getMembers', undefined, 401, mine);
+    // Yönetici şifre yenileyebilir, hesabı kapatabilir; kapanan hesabın açık girişi de biter.
+    await call('PUT', `staff/resetStaffPassword/${staff.id}`, { newPassword: 'uzun-sifre-3' }, 204);
+    await login('uzun-sifre-2', 401);
+    mine = (await login('uzun-sifre-3')).token;
+    await call('PUT', `staff/updateStaff/${staff.id}`, { ...request, isActive: false });
+    await call('GET', 'members/getMembers', undefined, 401, mine);
+    await login('uzun-sifre-3', 401);
+    await call('PUT', `staff/updateStaff/${staff.id}`, request);
+    // Beş yanlış denemeden sonra doğru şifre de bir süre kabul edilmez.
+    for (let i = 0; i < 5; i++) await login('yanlis-sifre', 401);
+    assert.match((await login('uzun-sifre-3', 401)).detail, /Çok fazla/);
+  });
+
+  await check('Akademi yöneticisiz kalamaz', async () => {
+    const managers = (await call('GET', 'staff/getStaff')).filter((x) => x.role === 'yonetici' && x.isActive);
+    if (managers.length === 1) {
+      const [only] = managers;
+      await call('DELETE', `staff/deleteStaff/${only.id}`, undefined, 409);
+      await call('PUT', `staff/updateStaff/${only.id}`, { ...only, role: 'personel' }, 409);
+      await call('PUT', `staff/updateStaff/${only.id}`, { ...only, isActive: false }, 409);
+    }
+  });
+
+  await check('Tanıtım sayfası girişsiz açılır, kişisel bilgi içermez', async () => {
+    const program = await call('GET', 'public/getProgram', undefined, 200, '');
+    assert.deepEqual(Object.keys(program), ['lessons', 'sessions']);
+    for (const item of program.sessions) assert.deepEqual(Object.keys(item), ['date', 'time', 'lesson', 'room', 'hasSpace']);
+  });
 
   await check('Sınıf, ders türü ve eğitmen: ekle, güncelle', async () => {
     room = await call('POST', 'rooms/createRoom', { name: `${tag} Ring` }, 201);
@@ -176,5 +250,5 @@ try {
 
   console.log(`\n${passed} senaryo geçti.`);
 } finally {
-  for (const path of cleanup) await fetch(`${base}/api/${path}`, { method: 'DELETE' }).catch(() => {});
+  for (const path of cleanup) await fetch(`${base}/api/${path}`, { method: 'DELETE', headers: auth(token) }).catch(() => {});
 }

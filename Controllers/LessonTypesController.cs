@@ -1,5 +1,7 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StudioManagement.DTOs;
+using StudioManagement.Models;
 using StudioManagement.Services;
 
 namespace StudioManagement.Controllers;
@@ -21,6 +23,7 @@ public class LessonTypesController(LessonTypeService service) : ControllerBase
         return Ok(service.GetById(id));
     }
 
+    [Authorize(Roles = StaffRoles.Manager)]
     [HttpPost("createLessonType")]
     public ActionResult<LessonTypeDto> Create(LessonTypeRequest request)
     {
@@ -28,6 +31,7 @@ public class LessonTypesController(LessonTypeService service) : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = lesson.Id }, lesson);
     }
 
+    [Authorize(Roles = StaffRoles.Manager)]
     [HttpPut("updateLessonType/{id:int}")]
     public ActionResult<LessonTypeDto> Update(int id, LessonTypeRequest request)
     {
@@ -35,6 +39,7 @@ public class LessonTypesController(LessonTypeService service) : ControllerBase
     }
 
     // Başarılı silme 204 döner; bağlı kayıt varsa servis 409 Conflict üretir.
+    [Authorize(Roles = StaffRoles.Manager)]
     [HttpDelete("deleteLessonType/{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

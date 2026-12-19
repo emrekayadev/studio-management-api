@@ -15,5 +15,5 @@ services:
         value: https://emrekayadev.github.io
       - key: ConnectionStrings__StudioDatabase
         sync: false
-      - key: Panel__Password
+      - key: Setup__Code
         sync: false

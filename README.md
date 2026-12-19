@@ -42,9 +42,9 @@ Kalıcılık kontrolü: Swagger'da üye ekleyin, Supabase **Table Editor → stu
 Arayüz GitHub Pages'te, API Render'ın ücretsiz planında çalışır (GitHub Pages yalnızca hazır dosya sunar, .NET çalıştıramaz). API ayarı `render.yaml` dosyasındadır. Kurulumda iki gizli değer sorulur; ikisi de depoda tutulmaz:
 
 - `ConnectionStrings__StudioDatabase`: Supabase bağlantı dizesi
-- `Panel__Password`: panel parolası (en az 10 karakter)
+- `Setup__Code`: kurulum kodu (en az 10 karakter)
 
-Panelde kullanıcı hesabı olmadığı için canlı API her `/api` isteğinde bu ortak parolayı ister (`PanelAccess`, `X-Panel-Key` başlığı); yoksa **401** döner. Veritabanı seçili ve parola ayarlanmamışsa canlı API açılmaz. Swagger'da **Authorize** düğmesine parola girilerek istek gönderilebilir. Bilgisayarda parola ayarlanmaz ve sorulmaz.
+Yayından sonra site ilk açılışta yönetici hesabı oluşturmanızı ister. Kurulum kodu, siteyi sizden önce bulan birinin yönetici olmasını engeller.
 
 Ücretsiz sunucu bir süre kullanılmayınca uyur; ilk istek bir dakikayı bulabilir.
 
@@ -67,8 +67,23 @@ Controller (HTTP)  →  Service (iş kuralı)  →  IStudioRepository (veri)
 | Üyenin ders türleri | `MembersController` | `MemberLessonService` |
 | Aidat | `DuesController`, `MembersController` | `MembershipFeeService` |
 | Rapor | `ReportsController` | `ReportService` |
+| Giriş, personel | `AuthController`, `StaffController` | `AuthService`, `StaffService` |
+| Tanıtım sayfası | `PublicController` | `PublicProgramService` |
 
-`ApiExceptionFilter` servis hatalarını HTTP yanıtına çevirir: geçersiz giriş **400**, eksik panel parolası **401**, olmayan kayıt **404**, mevcut kayıtla çakışma **409**, veritabanı hatası **503**.
+`ApiExceptionFilter` servis hatalarını HTTP yanıtına çevirir: geçersiz giriş **400**, giriş yapılmamış **401**, yetki yetersiz **403**, olmayan kayıt **404**, mevcut kayıtla çakışma **409**, veritabanı hatası **503**.
+
+## Giriş ve yetkiler
+
+| | Yönetici | Personel |
+|---|---|---|
+| Üyeler, program, oturum ve ders kayıtları, aidat takibi | ✓ | ✓ |
+| Sınıf, eğitmen, ders türü düzenleme; ücretler; raporlar; aidat silme; personel | ✓ | |
+
+- Girişsiz hiçbir uç çalışmaz (`Program.cs`, fallback policy). Açık uçlar `[AllowAnonymous]`, yönetici uçları `[Authorize(Roles = ...)]` ile işaretlidir.
+- Şifreler saklanmaz; ASP.NET Core `PasswordHasher` özeti tutulur. Giriş anahtarı 12 saat geçerlidir ve tabloda SHA-256 özetiyle durur.
+- Beş yanlış denemeden sonra hesap beş dakika kilitlenir.
+- Hesap kapatılınca veya şifre yenilenince açık girişler hemen biter. Son yönetici silinemez veya yetkisi düşürülemez.
+- Swagger'da denemek için `POST /api/auth/login` yanıtındaki `token` değerini **Authorize** alanına yapıştırın.
 
 ## İş kuralları ve alınan kararlar
 
@@ -89,7 +104,7 @@ Controller (HTTP)  →  Service (iş kuralı)  →  IStudioRepository (veri)
 
 **Değiştirdiklerim:** örnek veri Torun Akademi'ye uyarlandı, ad/para/dönem kuralları `InputRules`'ta toplandı, hata filtresine 409 eklendi, program sorguları azaltıldı.
 
-**Eklediklerim:** ders ön koşulu; bütün silme işlemleri; sınıf, eğitmen ve ders türü ekleme/düzenleme; üye–oturum kaydı, kontenjan ve bekleme listesi; sınıf/eğitmen çakışma kontrolü; aidat takip uçları; haftalık ve aylık rapor; `02_upgrade.sql`; uçtan uca test; canlı yayın ayarı ve panel parolası.
+**Eklediklerim:** ders ön koşulu; bütün silme işlemleri; sınıf, eğitmen ve ders türü ekleme/düzenleme; üye–oturum kaydı, kontenjan ve bekleme listesi; sınıf/eğitmen çakışma kontrolü; aidat takip uçları; haftalık ve aylık rapor; `02_upgrade.sql`; uçtan uca test; canlı yayın ayarı; çalışan hesapları, giriş ve yetkiler; tanıtım sayfası ucu.
 
 Geliştirme sırasında yapay zekâ (Claude) desteği alındı.
 
@@ -98,7 +113,10 @@ Geliştirme sırasında yapay zekâ (Claude) desteği alındı.
 API çalışırken (Node.js gerekir):
 
 ```sh
-node scripts/test-api.mjs
+# Boş Memory API'sinde geçici yönetici oluşturur:
+node scripts/test-api.mjs --kurulum
+# Hesabı olan bir API'de:
+TEST_KULLANICI=kullanici TEST_SIFRE=sifre node scripts/test-api.mjs
 ```
 
-Betik 11 senaryoyu dener ve eklediği kayıtları siler; Memory veya Postgres modunda çalışır.
+Betik 15 senaryoyu dener ve eklediği kayıtları siler; Memory veya Postgres modunda çalışır.

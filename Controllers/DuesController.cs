@@ -1,5 +1,7 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StudioManagement.DTOs;
+using StudioManagement.Models;
 using StudioManagement.Services;
 
 namespace StudioManagement.Controllers;
@@ -30,6 +32,8 @@ public class DuesController(MembershipFeeService service) : ControllerBase
         return Ok(service.UpdateDueStatus(memberId, period, request));
     }
 
+    // Para kaydını yalnızca yönetici silebilir.
+    [Authorize(Roles = StaffRoles.Manager)]
     [HttpDelete("deleteDue/{memberId:int}/{period}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

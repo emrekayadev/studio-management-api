@@ -6,7 +6,7 @@ using StudioManagement.Services;
 
 namespace StudioManagement.Controllers;
 
-// Geçersiz giriş (400), bulunamayan kayıt (404), kayıt çakışması (409) ve
+// Geçersiz giriş (400), başarısız oturum açma (401), bulunamayan kayıt (404), kayıt çakışması (409) ve
 // veritabanı hatasını (503) farklı HTTP durumlarıyla döndürür.
 public class ApiExceptionFilter : IExceptionFilter
 {
@@ -15,6 +15,7 @@ public class ApiExceptionFilter : IExceptionFilter
         var status = context.Exception switch
         {
             ValidationException => StatusCodes.Status400BadRequest,
+            LoginFailedException => StatusCodes.Status401Unauthorized,
             KeyNotFoundException => StatusCodes.Status404NotFound,
             ConflictException => StatusCodes.Status409Conflict,
             // Servis kontrolünden sonra başka bir istek kaydı bağlarsa son sözü veritabanı söyler.
@@ -28,7 +29,7 @@ public class ApiExceptionFilter : IExceptionFilter
         context.Result = new ObjectResult(new ProblemDetails
         {
             Status = status,
-            Title = status switch { 400 => "Giriş geçersiz.", 404 => "Kayıt bulunamadı.", 409 => "İşlem mevcut kayıtlarla çakışıyor.", _ => "Veritabanı işlemi tamamlanamadı." },
+            Title = status switch { 400 => "Giriş geçersiz.", 401 => "Giriş yapılamadı.", 404 => "Kayıt bulunamadı.", 409 => "İşlem mevcut kayıtlarla çakışıyor.", _ => "Veritabanı işlemi tamamlanamadı." },
             Detail = context.Exception switch
             {
                 // Veritabanının ham hata metni istemciye gönderilmez.
