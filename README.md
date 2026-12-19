@@ -1,6 +1,10 @@
-# Şampiyon Boks Salonu — Studio Management API
+# Torun Akademi — Studio Management API
 
-Bir boks salonunun üye, salon, eğitmen, ders programı, oturum kaydı, aidat ve rapor işlemlerini yürüten .NET 10 Web API. Yazılım Mimarisi ve BPR215 İnternet Programcılığı I dersleri için **Emre Kaya** tarafından hazırlandı. Arayüzü: [studio-management-starter](https://github.com/emrekayadev/studio-management-starter).
+Torun Akademi, büyüklerimize telefon kullanmayı öğreten bir kurs. Bu .NET 10 Web API kursun üye, sınıf, eğitmen, ders programı, oturum kaydı, aidat ve rapor işlemlerini yürütür.
+
+Yönergedeki “salon” bu projede **sınıf** olarak geçer; `Room`, `rooms` ve `/api/rooms/…` adları başlangıç projesindeki gibi kaldı.
+
+ Yazılım Mimarisi ve BPR215 İnternet Programcılığı I dersleri için **Emre Kaya** tarafından hazırlandı. Arayüzü: [studio-management-starter](https://github.com/emrekayadev/studio-management-starter).
 
 ## Çalıştırma
 
@@ -18,7 +22,7 @@ API http://localhost:5050, Swagger http://localhost:5050/swagger adresindedir. A
 1. Supabase projesinde **SQL Editor**'ü açıp `database/` dosyalarını sırayla çalıştırın:
    1. `01_schema.sql`: tablolar, ilişkiler ve kısıtlı `studio_backend` rolü
    2. `02_upgrade.sql`: benim eklediğim tablo, sütun, dizin ve izinler
-   3. `03_seed.sql`: boks salonu örnek verisi
+   3. `03_seed.sql`: Torun Akademi örnek verisi
 2. Role parola verin (parolayı hiçbir dosyaya yazmayın):
    ```sql
    ALTER ROLE studio_backend PASSWORD 'kendi-parolanız';
@@ -44,7 +48,7 @@ Controller (HTTP)  →  Service (iş kuralı)  →  IStudioRepository (veri)
 | Alan | Controller | Service |
 |---|---|---|
 | Üyeler | `MembersController` | `MemberService` |
-| Salonlar | `RoomsController` | `RoomService` |
+| Sınıflar | `RoomsController` | `RoomService` |
 | Eğitmenler, ücret | `TrainersController` | `TrainerService` |
 | Ders türleri | `LessonTypesController` | `LessonTypeService` |
 | Program | `SessionsController` | `SessionService` |
@@ -57,10 +61,11 @@ Controller (HTTP)  →  Service (iş kuralı)  →  IStudioRepository (veri)
 
 ## İş kuralları ve alınan kararlar
 
-- **Salon, eğitmen ve ders türü**, bağlı kayıt varken silinmez. Servis 409 ve ne yapılacağını döndürür. Araya başka istek girerse yabancı anahtar silmeyi yine engeller.
+- **Ders ön koşulu:** üye ileri derse ancak ön koşul dersinin daha erken bir oturumunda kesin kaydı varsa eklenir (`SessionRegistrationService.EnsurePrerequisite`). Bekleme listesinde kalmış kayıt sayılmaz. Birbirini bekleyen dersler (döngü) reddedilir.
+- **Sınıf, eğitmen ve ders türü**, bağlı kayıt varken silinmez. Servis 409 ve ne yapılacağını döndürür. Araya başka istek girerse yabancı anahtar silmeyi yine engeller.
 - **Üye** kimliğine göre silinir. Ödenmiş aidatı varsa silinmez; yoksa geçmiş raporlar sessizce değişirdi.
 - **Oturum** silinince katılımcı kayıtları da gider (`ON DELETE CASCADE`), üyeler kalır.
-- Aynı salon veya eğitmen için bir saatten yakın iki oturum açılamaz.
+- Aynı sınıf veya eğitmen için bir saatten yakın iki oturum açılamaz.
 - **Bekleme listesi saklanmaz**, kayıt sırasından hesaplanır. Biri çıkınca sıradaki kendiliğinden kesin kayda geçer.
 - **Rapor toplamları SQL'de** `sum(...) FILTER (...)` ile tek sorguda hesaplanır. Satırlar API'ye taşınmaz; `paid_on` ve bekleyen dönem için dizin vardır.
   - Tahsilat: ödeme günü (`paid_on`) seçilen hafta/ay içinde olan ödenmiş aidatlar.
@@ -71,9 +76,9 @@ Controller (HTTP)  →  Service (iş kuralı)  →  IStudioRepository (veri)
 
 **Başlangıç projesinden** ([goncakoprulu/studio-management-api](https://github.com/goncakoprulu/studio-management-api), `ff08cbf`): katman yapısı, Memory/Postgres seçimi, `01_schema.sql`, üye ve oturum ekleme/düzenleme, ders türü seçimi, dönem aidatı, eğitmen ücreti, listeler.
 
-**Değiştirdiklerim:** örnek veri boks salonuna uyarlandı, ad/para/dönem kuralları `InputRules`'ta toplandı, hata filtresine 409 eklendi, program sorguları azaltıldı.
+**Değiştirdiklerim:** örnek veri Torun Akademi'ye uyarlandı, ad/para/dönem kuralları `InputRules`'ta toplandı, hata filtresine 409 eklendi, program sorguları azaltıldı.
 
-**Eklediklerim:** bütün silme işlemleri; salon, eğitmen ve ders türü ekleme/düzenleme; üye–oturum kaydı, kontenjan ve bekleme listesi; salon/eğitmen çakışma kontrolü; aidat takip uçları; haftalık ve aylık rapor; `02_upgrade.sql`; uçtan uca test.
+**Eklediklerim:** ders ön koşulu; bütün silme işlemleri; sınıf, eğitmen ve ders türü ekleme/düzenleme; üye–oturum kaydı, kontenjan ve bekleme listesi; sınıf/eğitmen çakışma kontrolü; aidat takip uçları; haftalık ve aylık rapor; `02_upgrade.sql`; uçtan uca test.
 
 Geliştirme sırasında yapay zekâ (Claude) desteği alındı.
 
@@ -85,4 +90,4 @@ API çalışırken (Node.js gerekir):
 node scripts/test-api.mjs
 ```
 
-Betik 10 senaryoyu dener ve eklediği kayıtları siler; Memory veya Postgres modunda çalışır.
+Betik 11 senaryoyu dener ve eklediği kayıtları siler; Memory veya Postgres modunda çalışır.
