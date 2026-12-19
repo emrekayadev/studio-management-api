@@ -11,4 +11,7 @@ CREATE INDEX IF NOT EXISTS sessions_room_idx ON studio.sessions(room_id);
 CREATE INDEX IF NOT EXISTS sessions_trainer_idx ON studio.sessions(trainer_id);
 CREATE INDEX IF NOT EXISTS sessions_lesson_type_idx ON studio.sessions(lesson_type_id);
 
+-- 2) Üye silme izinleri
+GRANT DELETE ON studio.members, studio.membership_dues TO studio_backend;
+
 COMMIT;

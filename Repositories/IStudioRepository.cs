@@ -40,6 +40,8 @@ public interface IStudioRepository
     Member? GetMember(int id);
     Member AddMember(string name);
     void UpdateMemberName(int id, string name);
+    void DeleteMember(int id);
+    int CountPaidDues(int memberId);
     void UpdateMonthlyFee(int id, decimal amount);
 
     // Üye ders kayıtları

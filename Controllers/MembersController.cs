@@ -38,6 +38,17 @@ public class MembersController(
         return Ok(members.Update(id, request));
     }
 
+    // Silme ada göre değil kimliğe göre yapılır; aynı adlı diğer üye etkilenmez.
+    [HttpDelete("deleteMember/{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public IActionResult Delete(int id)
+    {
+        members.Delete(id);
+        return NoContent();
+    }
+
     [HttpGet("getMemberLessons/{id:int}")]
     public ActionResult<MemberLessonsDto> GetLessons(int id)
     {

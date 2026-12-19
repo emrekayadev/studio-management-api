@@ -92,6 +92,26 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
         """, ReadMember, ("name", name)).Single();
     public void UpdateMemberName(int id, string name) => Update("UPDATE studio.members SET name = @name WHERE id = @id",
         ("name", name), ("id", id));
+    public void DeleteMember(int id)
+    {
+        // Bağlı kayıtlar ve üye birlikte silinir; biri başarısız olursa hiçbiri silinmez.
+        // Ödenmiş aidat kalırsa yabancı anahtar silmeyi reddeder ve transaction geri alınır.
+        using var connection = dataSource.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        foreach (var sql in new[]
+        {
+            "DELETE FROM studio.enrollments WHERE member_id = @id",
+            "DELETE FROM studio.membership_dues WHERE member_id = @id AND NOT is_paid",
+            "DELETE FROM studio.members WHERE id = @id"
+        })
+        {
+            using var command = new NpgsqlCommand(sql, connection, transaction);
+            command.Parameters.AddWithValue("id", id);
+            command.ExecuteNonQuery();
+        }
+        transaction.Commit();
+    }
+    public int CountPaidDues(int memberId) => Count("SELECT count(*) FROM studio.membership_dues WHERE member_id = @id AND is_paid", memberId);
     public void UpdateMonthlyFee(int id, decimal amount) => Update("UPDATE studio.members SET monthly_fee = @amount WHERE id = @id",
         ("amount", amount), ("id", id));
 

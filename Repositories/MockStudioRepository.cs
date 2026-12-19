@@ -149,6 +149,16 @@ public class MockStudioRepository : IStudioRepository
             members[index] = members[index] with { Name = name };
         }
     }
+    public void DeleteMember(int id)
+    {
+        lock (gate)
+        {
+            enrollments.RemoveAll(x => x.MemberId == id);
+            dues.RemoveAll(x => x.MemberId == id && !x.IsPaid);
+            members.RemoveAll(x => x.Id == id);
+        }
+    }
+    public int CountPaidDues(int memberId) { lock (gate) return dues.Count(x => x.MemberId == memberId && x.IsPaid); }
     public void UpdateMonthlyFee(int id, decimal amount)
     {
         lock (gate)
