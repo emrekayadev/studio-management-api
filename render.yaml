@@ -1,4 +1,4 @@
-# Render Blueprint: API'yi ve React arayüzünü birlikte yayınlar (ikisi de ücretsiz plan).
+# Render Blueprint: API'yi ücretsiz planda yayınlar. React arayüzü GitHub Pages'tedir.
 # sync: false olan gizli değerler bu dosyaya yazılmaz; kurulum sırasında Render sorar.
 services:
   - type: web
@@ -12,21 +12,8 @@ services:
       - key: Storage__Provider
         value: Postgres
       - key: Cors__AllowedOrigins__0
-        value: https://torun-akademi-emrekaya.onrender.com
+        value: https://emrekayadev.github.io
       - key: ConnectionStrings__StudioDatabase
         sync: false
       - key: Panel__Password
         sync: false
-
-  - type: web
-    name: torun-akademi-emrekaya
-    runtime: static
-    repo: https://github.com/emrekayadev/studio-management-starter
-    branch: developer
-    buildCommand: npm ci && npm run build
-    staticPublishPath: ./dist
-    envVars:
-      - key: NODE_VERSION
-        value: "24"
-      - key: VITE_API_URL
-        value: https://torun-akademi-emrekaya-api.onrender.com

@@ -37,9 +37,9 @@ API http://localhost:5050, Swagger http://localhost:5050/swagger adresindedir. A
 
 Kalıcılık kontrolü: Swagger'da üye ekleyin, Supabase **Table Editor → studio.members** tablosunda görün, API'yi kapatıp açın ve `getMembers` ile tekrar okuyun.
 
-## Canlı yayın (Render)
+## Canlı yayın
 
-`render.yaml` API'yi ve arayüzü Render'ın ücretsiz planında birlikte yayınlar. Kurulumda iki gizli değer sorulur; ikisi de depoda tutulmaz:
+Arayüz GitHub Pages'te, API Render'ın ücretsiz planında çalışır (GitHub Pages yalnızca hazır dosya sunar, .NET çalıştıramaz). API ayarı `render.yaml` dosyasındadır. Kurulumda iki gizli değer sorulur; ikisi de depoda tutulmaz:
 
 - `ConnectionStrings__StudioDatabase`: Supabase bağlantı dizesi
 - `Panel__Password`: panel parolası (en az 10 karakter)
