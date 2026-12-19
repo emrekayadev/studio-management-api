@@ -29,7 +29,7 @@ try {
   let room, otherRoom, lesson, trainer, second, third, session;
   const body = () => ({ date: '2099-03-04', time: '17.00', lessonTypeId: lesson.id, roomId: room.id, trainerId: trainer.id, capacity: 1 });
 
-  await check('Salon, ders türü ve eğitmen: ekle, güncelle', async () => {
+  await check('Sınıf, ders türü ve eğitmen: ekle, güncelle', async () => {
     room = await call('POST', 'rooms/createRoom', { name: `${tag} Ring` }, 201);
     later(`rooms/deleteRoom/${room.id}`);
     otherRoom = await call('POST', 'rooms/createRoom', { name: `${tag} Yedek` }, 201);
@@ -44,7 +44,7 @@ try {
     assert.equal((await call('PUT', `lesson-types/updateLessonType/${lesson.id}`, { name: `${tag} Ders 2` })).name, `${tag} Ders 2`);
   });
 
-  await check('Geçersiz giriş 400, aynı adlı salon 409, olmayan kayıt 404', async () => {
+  await check('Geçersiz giriş 400, aynı adlı sınıf 409, olmayan kayıt 404', async () => {
     const empty = await call('POST', 'members/createMember', { name: '   ' }, 400);
     assert.ok(Object.values(empty.errors).flat().length > 0);
     await call('POST', 'rooms/createRoom', { name: '' }, 400);
@@ -69,7 +69,7 @@ try {
     later(`members/deleteMember/${third.id}`);
   });
 
-  await check('Oturum: ekle, güncelle, filtrele; salon ve eğitmen çakışması 409', async () => {
+  await check('Oturum: ekle, güncelle, filtrele; sınıf ve eğitmen çakışması 409', async () => {
     session = await call('POST', 'sessions/createSession', body(), 201);
     later(`sessions/deleteSession/${session.id}`);
     await call('POST', 'sessions/createSession', { ...body(), time: '17.30' }, 409);
@@ -82,7 +82,7 @@ try {
     assert.equal((await call('GET', `sessions/getSessions?date=2099-03-05&roomId=${room.id}`)).length, 0);
   });
 
-  await check('Oturumu olan salon, eğitmen ve ders türü silinemez (409 ve neden)', async () => {
+  await check('Oturumu olan sınıf, eğitmen ve ders türü silinemez (409 ve neden)', async () => {
     const error = await call('DELETE', `rooms/deleteRoom/${room.id}`, undefined, 409);
     assert.match(error.detail, /1 oturum var/);
     await call('DELETE', `trainers/deleteTrainer/${trainer.id}`, undefined, 409);
@@ -90,7 +90,7 @@ try {
     assert.ok((await call('GET', 'rooms/getRooms')).some((x) => x.id === room.id));
   });
 
-  await check('Oturum başka salona taşınınca eski salon silinebilir', async () => {
+  await check('Oturum başka sınıfa taşınınca eski sınıf silinebilir', async () => {
     await call('PUT', `sessions/updateSession/${session.id}`, { ...body(), roomId: otherRoom.id });
     await call('DELETE', `rooms/deleteRoom/${otherRoom.id}`, undefined, 409);
     await call('PUT', `sessions/updateSession/${session.id}`, body());
@@ -117,6 +117,29 @@ try {
     const saved = await call('PUT', `members/updateMemberLessons/${second.id}`, { lessonTypeIds: [lesson.id] });
     assert.equal(saved.lessons.length, 1);
     await call('PUT', `members/updateMemberLessons/${second.id}`, { lessonTypeIds: [] });
+  });
+
+  await check('Ön koşul: temel dersi almayan üye ileri derse kaydedilemez', async () => {
+    const advanced = await call('POST', 'lesson-types/createLessonType', { name: `${tag} İleri`, prerequisiteId: lesson.id }, 201);
+    later(`lesson-types/deleteLessonType/${advanced.id}`);
+    assert.equal(advanced.prerequisite, `${tag} Ders 2`);
+    // Temel ders ileri dersi beklerse döngü oluşur; olmayan ders de ön koşul seçilemez.
+    await call('PUT', `lesson-types/updateLessonType/${lesson.id}`, { name: `${tag} Ders 2`, prerequisiteId: advanced.id }, 400);
+    await call('PUT', `lesson-types/updateLessonType/${lesson.id}`, { name: `${tag} Ders 2`, prerequisiteId: 2147483647 }, 400);
+    const next = await call('POST', 'sessions/createSession', { ...body(), date: '2099-03-05', lessonTypeId: advanced.id, capacity: 5 }, 201);
+    later(`sessions/deleteSession/${next.id}`);
+    const earlier = await call('POST', 'sessions/createSession', { ...body(), date: '2099-03-03', lessonTypeId: advanced.id, capacity: 5 }, 201);
+    later(`sessions/deleteSession/${earlier.id}`);
+    const error = await call('POST', `sessions/addSessionMember/${next.id}`, { memberId: second.id }, 409);
+    assert.match(error.detail, /önce .* dersini almalı/);
+    // third 4 Mart'taki temel derse kayıtlı: 5 Mart'taki ileri derse girer, 3 Mart'takine giremez.
+    await call('POST', `sessions/addSessionMember/${earlier.id}`, { memberId: third.id }, 409);
+    await call('POST', `sessions/addSessionMember/${next.id}`, { memberId: third.id });
+    // Temel derste beklemede kalan üye dersi almış sayılmaz.
+    await call('POST', `sessions/addSessionMember/${session.id}`, { memberId: second.id });
+    await call('POST', `sessions/addSessionMember/${next.id}`, { memberId: second.id }, 409);
+    await call('DELETE', `sessions/deleteSession/${next.id}`, undefined, 204);
+    await call('DELETE', `sessions/deleteSession/${earlier.id}`, undefined, 204);
   });
 
   await check('Rapor: 1.000 ödenmiş + 1.000 bekleyen aidatta tahsilat yalnızca 1.000 artar', async () => {

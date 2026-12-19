@@ -4,7 +4,7 @@ using StudioManagement.Services;
 
 namespace StudioManagement.Controllers;
 
-// Salonların listeleme, ekleme, güncelleme ve silme isteklerini RoomService'e iletir.
+// Sınıfların listeleme, ekleme, güncelleme ve silme isteklerini RoomService'e iletir.
 [ApiController]
 [Route("api/rooms")]
 public class RoomsController(RoomService service) : ControllerBase

@@ -13,12 +13,20 @@ public class TrainerFeeRequest
     public decimal? HourlyFee { get; set; }
 }
 
-// Salon ve ders türü ekleme/güncelleme isteğinin gövdesi.
+// Sınıf ekleme/güncelleme isteğinin gövdesi; ders türü ve eğitmen istekleri buna alan ekler.
 public class NameRequest
 {
     [Required(ErrorMessage = "Ad zorunludur; yalnızca boşluk olamaz.")]
     [StringLength(100, MinimumLength = 2, ErrorMessage = "Ad 2-100 karakter olmalıdır.")]
     public string Name { get; set; } = "";
+}
+
+public record LessonTypeDto(int Id, string Name, int? PrerequisiteId, string? Prerequisite);
+
+public class LessonTypeRequest : NameRequest
+{
+    [Range(1, int.MaxValue, ErrorMessage = "Geçerli bir ön koşul dersi seçin.")]
+    public int? PrerequisiteId { get; set; }
 }
 
 public record TrainerDto(int Id, string Name, decimal HourlyFee);

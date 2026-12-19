@@ -3,7 +3,7 @@
 -- Tekrar çalıştırılabilir; mevcut kayıtları silmez.
 BEGIN;
 
--- 1) Salon, eğitmen ve ders türü CRUD izinleri
+-- 1) Sınıf, eğitmen ve ders türü CRUD izinleri
 GRANT INSERT, UPDATE, DELETE ON studio.rooms, studio.trainers, studio.lesson_types TO studio_backend;
 GRANT USAGE, SELECT ON SEQUENCE studio.rooms_id_seq, studio.trainers_id_seq, studio.lesson_types_id_seq TO studio_backend;
 -- Silmeden önceki "bağlı oturum var mı?" kontrolü ve yabancı anahtar denetimi için.
@@ -52,5 +52,9 @@ ALTER TABLE studio.membership_dues DROP CONSTRAINT IF EXISTS membership_dues_pai
 ALTER TABLE studio.membership_dues ADD CONSTRAINT membership_dues_paid_on_check CHECK (is_paid = (paid_on IS NOT NULL));
 CREATE INDEX IF NOT EXISTS membership_dues_paid_on_idx ON studio.membership_dues(paid_on) WHERE is_paid;
 CREATE INDEX IF NOT EXISTS membership_dues_pending_idx ON studio.membership_dues(period) WHERE NOT is_paid;
+
+-- 5) Ders ön koşulu: örneğin e-Devlet'ten önce Temel Telefon alınmalıdır
+ALTER TABLE studio.lesson_types ADD COLUMN IF NOT EXISTS prerequisite_id integer
+    REFERENCES studio.lesson_types(id) CHECK (prerequisite_id <> id);
 
 COMMIT;

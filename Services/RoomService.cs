@@ -4,7 +4,7 @@ using StudioManagement.Repositories;
 
 namespace StudioManagement.Services;
 
-// Salonları yönetir; programda kullanılan bir salonun yanlışlıkla silinmesini engeller.
+// Sınıfları yönetir; programda kullanılan bir sınıfın yanlışlıkla silinmesini engeller.
 public class RoomService(IStudioRepository repository)
 {
     public IReadOnlyList<LookupDto> GetRooms() => repository.GetRooms().Select(ToDto).ToArray();
@@ -24,21 +24,21 @@ public class RoomService(IStudioRepository repository)
     {
         var room = GetRequiredRoom(id);
         var sessions = repository.CountSessionsByRoom(id);
-        // İş kuralı burada: bağlı oturum varken salon silinmez, kullanıcıya ne yapacağı söylenir.
+        // İş kuralı burada: bağlı oturum varken sınıf silinmez, kullanıcıya ne yapacağı söylenir.
         if (sessions > 0)
             throw new ConflictException(
-                $"{room.Name} silinemez: bu salona bağlı {sessions} oturum var. Önce oturumları başka salona taşıyın veya silin.");
+                $"{room.Name} silinemez: bu sınıfa bağlı {sessions} oturum var. Önce oturumları başka sınıfa taşıyın veya silin.");
         repository.DeleteRoom(id);
     }
 
-    private Room GetRequiredRoom(int id) => repository.GetRoom(id) ?? throw new KeyNotFoundException("Salon bulunamadı.");
+    private Room GetRequiredRoom(int id) => repository.GetRoom(id) ?? throw new KeyNotFoundException("Sınıf bulunamadı.");
     private static LookupDto ToDto(Room room) => new(room.Id, room.Name);
 
     private string ValidateUniqueName(string? value, int? exceptId)
     {
-        var name = InputRules.Name(value, "Salon adı");
+        var name = InputRules.Name(value, "Sınıf adı");
         if (repository.GetRooms().Any(x => x.Id != exceptId && InputRules.SameName(x.Name, name)))
-            throw new ConflictException($"“{name}” adında bir salon zaten var.");
+            throw new ConflictException($"“{name}” adında bir sınıf zaten var.");
         return name;
     }
 }

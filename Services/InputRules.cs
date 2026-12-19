@@ -32,6 +32,6 @@ public static class InputRules
         return period;
     }
 
-    // "RİNG A" ile "ring a" aynı ad sayılır; İ/i ve I/ı ayrımı Türkçe kurallara göredir.
+    // "LALE SINIFI" ile "lale sınıfı" aynı ad sayılır; İ/i ve I/ı ayrımı Türkçe kurallara göredir.
     public static bool SameName(string a, string b) => Turkish.Compare(a, b, CompareOptions.IgnoreCase) == 0;
 }

@@ -6,7 +6,7 @@ namespace StudioManagement.Repositories;
 // Servis aynı metotları çağırır; verinin bellekten mi veritabanından mı geldiğini bilmez.
 public interface IStudioRepository
 {
-    // Salon, eğitmen ve ders türü
+    // Sınıf, eğitmen ve ders türü
     IReadOnlyList<Room> GetRooms();
     Room? GetRoom(int id);
     Room AddRoom(string name);
@@ -19,7 +19,7 @@ public interface IStudioRepository
     void DeleteTrainer(int id);
     IReadOnlyList<LessonType> GetLessonTypes();
     LessonType? GetLessonType(int id);
-    LessonType AddLessonType(string name);
+    LessonType AddLessonType(string name, int? prerequisiteId);
     void UpdateLessonType(LessonType lessonType);
     void DeleteLessonType(int id);
 
@@ -40,6 +40,8 @@ public interface IStudioRepository
     IReadOnlyList<SessionRegistration> GetRegistrations(int sessionId);
     IReadOnlyDictionary<int, int> CountRegistrations(IReadOnlyList<int> sessionIds);
     IReadOnlyList<(Session Session, int Position)> GetMemberSessions(int memberId);
+    // Üyenin, verilen oturumdan önce başlayan ve bu ders türünden bir oturumda kesin kaydı var mı?
+    bool HasEarlierRegistration(int memberId, int lessonTypeId, Session before);
     void AddRegistration(int sessionId, int memberId);
     bool DeleteRegistration(int sessionId, int memberId);
 

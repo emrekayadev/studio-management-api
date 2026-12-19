@@ -8,23 +8,25 @@ namespace StudioManagement.Repositories;
 public class MockStudioRepository : IStudioRepository
 {
     private readonly object gate = new();
-    private readonly List<Room> rooms = [new(1, "Ring A"), new(2, "Ring B"), new(3, "Antrenman Alanı")];
-    private readonly List<Trainer> trainers = [new(1, "Ece", 600), new(2, "Deniz", 650), new(3, "Mert", 700), new(4, "İpek", 550)];
-    private readonly List<LessonType> lessonTypes = [new(1, "Başlangıç Boks"), new(2, "Kick Boks"),
-        new(3, "İleri Seviye Boks"), new(4, "Sparring"), new(5, "Kondisyon"), new(6, "Kum Torbası")];
-    private readonly List<Member> members = new[] { "Ada", "Can", "Ela", "Mina", "Ali", "Ege", "Su",
-        "Arda", "Nil", "Lara", "Mert", "Ekin", "Selin", "Kerem" }
-        .Select((name, index) => new Member(index + 1, name, 1800)).ToList();
+    private readonly List<Room> rooms = [new(1, "Papatya Sınıfı"), new(2, "Lale Sınıfı"), new(3, "Çınar Sınıfı")];
+    private readonly List<Trainer> trainers = [new(1, "Ece", 250), new(2, "Deniz", 300), new(3, "Mert", 250), new(4, "İpek", 300)];
+    private readonly List<LessonType> lessonTypes = [new(1, "Temel Telefon"), new(2, "WhatsApp", 1),
+        new(3, "Görüntülü Arama", 1), new(4, "e-Devlet", 1), new(5, "İnternette Güvenlik"), new(6, "Fotoğraf Çekme", 1)];
+    private readonly List<Member> members = new[] { "Hatice Yılmaz", "Mehmet Demir", "Ayşe Kara", "Hüseyin Aydın",
+        "Emine Şahin", "Mustafa Çelik", "Fatma Arslan", "İbrahim Koç", "Zeliha Doğan", "Osman Kurt",
+        "Şükran Polat", "Halil Öztürk", "Nermin Aksoy", "Yusuf Güneş" }
+        .Select((name, index) => new Member(index + 1, name, 400)).ToList();
     private readonly List<Enrollment> enrollments = Enumerable.Range(1, 14)
         .Select(id => new Enrollment(id, (id - 1) % 6 + 1)).ToList();
     private readonly List<Session> sessions;
     private readonly List<SessionRegistration> registrations =
-        [new(1, 1, 1), new(2, 1, 2), new(3, 1, 3), new(4, 2, 4), new(5, 3, 5), new(6, 3, 6), new(7, 3, 7)];
+        [new(1, 1, 1), new(2, 1, 2), new(3, 1, 3), new(4, 1, 4), new(5, 1, 5),
+            new(6, 2, 1), new(7, 2, 2), new(8, 3, 3), new(9, 3, 4), new(10, 3, 5)];
     private readonly List<MembershipDue> dues;
     private int nextRoomId = 4;
     private int nextTrainerId = 5;
     private int nextLessonTypeId = 7;
-    private int nextRegistrationId = 8;
+    private int nextRegistrationId = 11;
     private int nextSessionId = 7;
     private int nextMemberId = 15;
     private readonly StudioClock clock;
@@ -38,20 +40,20 @@ public class MockStudioRepository : IStudioRepository
         var today = clock.Today;
         seedDate = today;
         sessions = [
-            new(1, today, new TimeOnly(17, 0), 1, 1, 1),
-            new(2, today, new TimeOnly(18, 0), 5, 3, 4),
-            new(3, today, new TimeOnly(19, 0), 4, 2, 2, Capacity: 2),
-            new(4, today, new TimeOnly(20, 0), 2, 1, 3),
-            new(5, today.AddDays(1), new TimeOnly(10, 0), 3, 2, 2),
-            new(6, today.AddDays(-1), new TimeOnly(16, 0), 6, 3, 4)
+            new(1, today.AddDays(-1), new TimeOnly(10, 0), 1, 1, 1),
+            new(2, today, new TimeOnly(10, 0), 2, 1, 1),
+            new(3, today, new TimeOnly(11, 30), 4, 2, 2, Capacity: 2),
+            new(4, today, new TimeOnly(14, 0), 5, 3, 4),
+            new(5, today.AddDays(1), new TimeOnly(10, 0), 1, 1, 3),
+            new(6, today.AddDays(1), new TimeOnly(14, 0), 3, 2, 2)
         ];
         var period = today.ToString("yyyy-MM", CultureInfo.InvariantCulture);
-        dues = [new(1, period, 1800, true, today), new(2, period, 1800, false), new(3, period, 1800, true, today)];
+        dues = [new(1, period, 400, true, today), new(2, period, 400, false), new(3, period, 400, true, today)];
     }
 
     // Kopya listeler ve değiştirilemez record'lar, verinin dışarıdan değiştirilmesini önler.
 
-    // Salon, eğitmen ve ders türü
+    // Sınıf, eğitmen ve ders türü
     public IReadOnlyList<Room> GetRooms() { lock (gate) return rooms.ToArray(); }
     public Room? GetRoom(int id) { lock (gate) return rooms.Find(x => x.Id == id); }
     public Room AddRoom(string name)
@@ -71,11 +73,11 @@ public class MockStudioRepository : IStudioRepository
 
     public IReadOnlyList<LessonType> GetLessonTypes() { lock (gate) return lessonTypes.ToArray(); }
     public LessonType? GetLessonType(int id) { lock (gate) return lessonTypes.Find(x => x.Id == id); }
-    public LessonType AddLessonType(string name)
+    public LessonType AddLessonType(string name, int? prerequisiteId)
     {
         lock (gate)
         {
-            var lessonType = new LessonType(nextLessonTypeId++, name);
+            var lessonType = new LessonType(nextLessonTypeId++, name, prerequisiteId);
             lessonTypes.Add(lessonType);
             return lessonType;
         }
@@ -157,6 +159,9 @@ public class MockStudioRepository : IStudioRepository
                 Position: registrations.Count(x => x.SessionId == own.SessionId && x.Id <= own.Id)))
             .OrderByDescending(x => x.Session.Date).ThenBy(x => x.Session.Time).ThenBy(x => x.Session.Id).ToArray();
     }
+    public bool HasEarlierRegistration(int memberId, int lessonTypeId, Session before)
+        => GetMemberSessions(memberId).Any(x => x.Session.LessonTypeId == lessonTypeId && x.Position <= x.Session.Capacity
+            && (x.Session.Date, x.Session.Time).CompareTo((before.Date, before.Time)) < 0);
     public void AddRegistration(int sessionId, int memberId)
     {
         lock (gate)

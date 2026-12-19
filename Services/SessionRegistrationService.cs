@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using StudioManagement.DTOs;
+using StudioManagement.Models;
 using StudioManagement.Repositories;
 
 namespace StudioManagement.Services;
@@ -21,12 +22,25 @@ public class SessionRegistrationService(IStudioRepository repository, SessionSer
 
     public SessionMembersDto Add(int sessionId, SessionMemberRequest request)
     {
-        sessions.GetRequiredSession(sessionId);
+        var session = sessions.GetRequiredSession(sessionId);
         var member = repository.GetMember(request.MemberId) ?? throw new ValidationException("Seçilen üye mevcut değil.");
         if (repository.GetRegistrations(sessionId).Any(x => x.MemberId == member.Id))
             throw new ConflictException($"{member.Name} bu oturuma zaten kayıtlı.");
+        EnsurePrerequisite(session, member);
         repository.AddRegistration(sessionId, member.Id);
         return GetMembers(sessionId);
+    }
+
+    // Torun Akademi'nin özel kuralı: ileri derse, ön koşul dersini daha önce almış üye girebilir.
+    // Bekleme listesinde kalmış kayıt derse katılım sayılmaz.
+    private void EnsurePrerequisite(Session session, Member member)
+    {
+        var lesson = repository.GetLessonType(session.LessonTypeId)!;
+        if (lesson.PrerequisiteId is not { } prerequisiteId) return;
+        if (repository.HasEarlierRegistration(member.Id, prerequisiteId, session)) return;
+        var prerequisite = repository.GetLessonType(prerequisiteId)!;
+        throw new ConflictException(
+            $"{member.Name} bu derse kaydedilemez: {lesson.Name} dersinden önce {prerequisite.Name} dersini almalı.");
     }
 
     // Yalnızca üye–oturum eşleşmesi silinir; üye, oturum ve diğer kayıtlar yerinde kalır.

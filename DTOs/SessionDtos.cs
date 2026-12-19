@@ -50,7 +50,7 @@ public class SessionRequest
 
     [Range(1, int.MaxValue, ErrorMessage = "Geçerli bir ders türü kimliği girin.")]
     public int LessonTypeId { get; set; }
-    [Range(1, int.MaxValue, ErrorMessage = "Geçerli bir salon kimliği girin.")]
+    [Range(1, int.MaxValue, ErrorMessage = "Geçerli bir sınıf kimliği girin.")]
     public int RoomId { get; set; }
     [Range(1, int.MaxValue, ErrorMessage = "Geçerli bir eğitmen kimliği girin.")]
     public int TrainerId { get; set; }

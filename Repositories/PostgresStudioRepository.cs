@@ -12,7 +12,7 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
         using var command = dataSource.CreateCommand("""
             SELECT id, name FROM studio.rooms LIMIT 0;
             SELECT id, name, hourly_fee FROM studio.trainers LIMIT 0;
-            SELECT id, name FROM studio.lesson_types LIMIT 0;
+            SELECT id, name, prerequisite_id FROM studio.lesson_types LIMIT 0;
             SELECT id, session_date, start_time, lesson_type_id, room_id, trainer_id, capacity FROM studio.sessions LIMIT 0;
             SELECT id, session_id, member_id FROM studio.session_registrations LIMIT 0;
             SELECT id, name, monthly_fee FROM studio.members LIMIT 0;
@@ -22,7 +22,7 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
         command.ExecuteNonQuery();
     }
 
-    // Salon, eğitmen ve ders türü
+    // Sınıf, eğitmen ve ders türü
     public IReadOnlyList<Room> GetRooms() => Query("SELECT id, name FROM studio.rooms ORDER BY id",
         ReadRoom);
     public Room? GetRoom(int id) => Query("SELECT id, name FROM studio.rooms WHERE id = @id", ReadRoom, ("id", id)).SingleOrDefault();
@@ -42,14 +42,16 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
         """, ReadTrainer, ("name", name), ("fee", hourlyFee)).Single();
     public void DeleteTrainer(int id) => Update("DELETE FROM studio.trainers WHERE id = @id", ("id", id));
 
-    public IReadOnlyList<LessonType> GetLessonTypes() => Query("SELECT id, name FROM studio.lesson_types ORDER BY id",
+    public IReadOnlyList<LessonType> GetLessonTypes() => Query("SELECT id, name, prerequisite_id FROM studio.lesson_types ORDER BY id",
         ReadLessonType);
-    public LessonType? GetLessonType(int id) => Query("SELECT id, name FROM studio.lesson_types WHERE id = @id",
+    public LessonType? GetLessonType(int id) => Query("SELECT id, name, prerequisite_id FROM studio.lesson_types WHERE id = @id",
         ReadLessonType, ("id", id)).SingleOrDefault();
-    public LessonType AddLessonType(string name) => Query("INSERT INTO studio.lesson_types (name) VALUES (@name) RETURNING id, name",
-        ReadLessonType, ("name", name)).Single();
-    public void UpdateLessonType(LessonType lessonType) => Update("UPDATE studio.lesson_types SET name = @name WHERE id = @id",
-        ("name", lessonType.Name), ("id", lessonType.Id));
+    public LessonType AddLessonType(string name, int? prerequisiteId) => Query("""
+        INSERT INTO studio.lesson_types (name, prerequisite_id) VALUES (@name, @prerequisite) RETURNING id, name, prerequisite_id
+        """, ReadLessonType, ("name", name), ("prerequisite", prerequisiteId is { } id ? id : DBNull.Value)).Single();
+    public void UpdateLessonType(LessonType lessonType) => Update("""
+        UPDATE studio.lesson_types SET name = @name, prerequisite_id = @prerequisite WHERE id = @id
+        """, ("name", lessonType.Name), ("prerequisite", lessonType.PrerequisiteId is { } id ? id : DBNull.Value), ("id", lessonType.Id));
     public void DeleteLessonType(int id) => Update("DELETE FROM studio.lesson_types WHERE id = @id", ("id", id));
 
     // Silmeden önce sorulan bağlı kayıt sayıları: satırlar taşınmaz, saymayı veritabanı yapar.
@@ -100,6 +102,14 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
         FROM studio.session_registrations r JOIN studio.sessions s ON s.id = r.session_id
         WHERE r.member_id = @id ORDER BY s.session_date DESC, s.start_time, s.id
         """, row => (ReadSession(row), (int)row.GetInt64(7)), ("id", memberId));
+    public bool HasEarlierRegistration(int memberId, int lessonTypeId, Session before) => Query("""
+        SELECT EXISTS (
+            SELECT 1 FROM studio.session_registrations r JOIN studio.sessions s ON s.id = r.session_id
+            WHERE r.member_id = @member AND s.lesson_type_id = @lesson
+              AND (s.session_date, s.start_time) < (@date, @time)
+              AND (SELECT count(*) FROM studio.session_registrations o WHERE o.session_id = r.session_id AND o.id <= r.id) <= s.capacity)
+        """, row => row.GetBoolean(0), ("member", memberId), ("lesson", lessonTypeId),
+        ("date", before.Date), ("time", before.Time)).Single();
     public void AddRegistration(int sessionId, int memberId) => Update("""
         INSERT INTO studio.session_registrations (session_id, member_id) VALUES (@session, @member)
         """, ("session", sessionId), ("member", memberId));
@@ -234,7 +244,8 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
     private static MembershipDue ReadDue(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1), row.GetDecimal(2),
         row.GetBoolean(3), row.IsDBNull(4) ? null : row.GetFieldValue<DateOnly>(4));
     private static Room ReadRoom(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1));
-    private static LessonType ReadLessonType(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1));
+    private static LessonType ReadLessonType(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1),
+        row.IsDBNull(2) ? null : row.GetInt32(2));
     private static Trainer ReadTrainer(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1), row.GetDecimal(2));
     private static Member ReadMember(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1), row.GetDecimal(2));
     private static Session ReadSession(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetFieldValue<DateOnly>(1),

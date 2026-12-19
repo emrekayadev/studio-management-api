@@ -6,7 +6,7 @@ using StudioManagement.Repositories;
 
 namespace StudioManagement.Services;
 
-// Programı filtreler; oturumun tarihini, ilişkili kayıtlarını ve salon/eğitmen çakışmasını doğrular.
+// Programı filtreler; oturumun tarihini, ilişkili kayıtlarını ve sınıf/eğitmen çakışmasını doğrular.
 public class SessionService(IStudioRepository repository, StudioClock clock)
 {
     // Bütün dersler bir saat kabul edilir; çakışma kontrolü bu süreye göre yapılır.
@@ -22,11 +22,11 @@ public class SessionService(IStudioRepository repository, StudioClock clock)
     public IReadOnlyList<SessionDto> GetSessions(DateOnly? date, int? roomId, DateOnly? startDate = null, DateOnly? endDate = null)
     {
         if (roomId.HasValue && roomId <= 0)
-            throw new ValidationException("Salon kimliği pozitif olmalıdır.");
+            throw new ValidationException("Sınıf kimliği pozitif olmalıdır.");
         if (startDate > endDate)
             throw new ValidationException("Başlangıç tarihi bitiş tarihinden sonra olamaz.");
         if (roomId.HasValue && repository.GetRoom(roomId.Value) is null)
-            throw new KeyNotFoundException("Salon bulunamadı.");
+            throw new KeyNotFoundException("Sınıf bulunamadı.");
         return ToDtos(repository.GetSessions(date ?? startDate, date ?? endDate, roomId));
     }
 
@@ -82,7 +82,7 @@ public class SessionService(IStudioRepository repository, StudioClock clock)
             throw new ValidationException("Saat HH.mm biçiminde olmalıdır; örnek: 17.00.");
         if (repository.GetLessonType(request.LessonTypeId) is null)
             throw new ValidationException("Seçilen ders türü mevcut değil.");
-        var room = repository.GetRoom(request.RoomId) ?? throw new ValidationException("Seçilen salon mevcut değil.");
+        var room = repository.GetRoom(request.RoomId) ?? throw new ValidationException("Seçilen sınıf mevcut değil.");
         var trainer = repository.GetTrainer(request.TrainerId) ?? throw new ValidationException("Seçilen eğitmen mevcut değil.");
 
         foreach (var other in repository.GetSessions(request.Date, request.Date).Where(x => x.Id != id))

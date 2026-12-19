@@ -10,26 +10,26 @@ namespace StudioManagement.Controllers;
 public class LessonTypesController(LessonTypeService service) : ControllerBase
 {
     [HttpGet("getLessonTypes")]
-    public ActionResult<IReadOnlyList<LookupDto>> GetLessonTypes()
+    public ActionResult<IReadOnlyList<LessonTypeDto>> GetLessonTypes()
     {
         return Ok(service.GetLessonTypes());
     }
 
     [HttpGet("getLessonTypeById/{id:int}")]
-    public ActionResult<LookupDto> GetById(int id)
+    public ActionResult<LessonTypeDto> GetById(int id)
     {
         return Ok(service.GetById(id));
     }
 
     [HttpPost("createLessonType")]
-    public ActionResult<LookupDto> Create(NameRequest request)
+    public ActionResult<LessonTypeDto> Create(LessonTypeRequest request)
     {
         var lesson = service.Create(request);
         return CreatedAtAction(nameof(GetById), new { id = lesson.Id }, lesson);
     }
 
     [HttpPut("updateLessonType/{id:int}")]
-    public ActionResult<LookupDto> Update(int id, NameRequest request)
+    public ActionResult<LessonTypeDto> Update(int id, LessonTypeRequest request)
     {
         return Ok(service.Update(id, request));
     }
