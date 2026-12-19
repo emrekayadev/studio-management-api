@@ -1,28 +1,35 @@
--- İlk ekranda görülebilecek ders, salon, eğitmen ve üye örneklerini ekler.
--- Yalnızca sentetik örnek veri. SQL Editor'da yönetici olarak, 01_schema.sql sonrası çalıştırın.
--- Tekrar çalıştırmak mevcut kayıtları güncellemez/silmez ve tarihlerini kaydırmaz.
+-- Şampiyon Boks Salonu için kurgusal örnek veri. 01_schema.sql ve 02_upgrade.sql sonrasında çalıştırın.
+-- Tekrar çalıştırmak mevcut kayıtları güncellemez/silmez; tarihler ilk çalıştırma gününe göredir.
 BEGIN;
-INSERT INTO studio.rooms (id, name) VALUES (1, 'Salon 1'), (2, 'Salon 2'), (3, 'Salon 3') ON CONFLICT DO NOTHING;
+INSERT INTO studio.rooms (id, name) VALUES (1, 'Ring A'), (2, 'Ring B'), (3, 'Antrenman Alanı') ON CONFLICT DO NOTHING;
 INSERT INTO studio.trainers (id, name, hourly_fee) VALUES
-    (1, 'Ece', 600), (2, 'Deniz', 550), (3, 'Ada', 650), (4, 'Can', 500) ON CONFLICT DO NOTHING;
-INSERT INTO studio.lesson_types (id, name) VALUES (1, 'Reformer'), (2, 'Mat Pilates'), (3, 'Yoga') ON CONFLICT DO NOTHING;
+    (1, 'Ece', 600), (2, 'Deniz', 650), (3, 'Mert', 700), (4, 'İpek', 550) ON CONFLICT DO NOTHING;
+INSERT INTO studio.lesson_types (id, name) VALUES (1, 'Başlangıç Boks'), (2, 'Kick Boks'), (3, 'İleri Seviye Boks'),
+    (4, 'Sparring'), (5, 'Kondisyon'), (6, 'Kum Torbası') ON CONFLICT DO NOTHING;
 INSERT INTO studio.members (id, name, monthly_fee)
-    SELECT id, 'Örnek Üye ' || lpad(id::text, 2, '0'), 1800 FROM generate_series(1, 12) AS id ON CONFLICT DO NOTHING;
+    SELECT n, name, 1800 FROM unnest(ARRAY['Ada','Can','Ela','Mina','Ali','Ege','Su','Arda','Nil','Lara','Mert','Ekin','Selin','Kerem'])
+    WITH ORDINALITY AS t(name, n) ON CONFLICT DO NOTHING;
 INSERT INTO studio.enrollments (member_id, lesson_type_id)
-    SELECT id, (id - 1) % 3 + 1 FROM generate_series(1, 12) AS id ON CONFLICT DO NOTHING;
-INSERT INTO studio.sessions (id, session_date, start_time, lesson_type_id, room_id, trainer_id) VALUES
-    (1, (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Istanbul')::date, '17:00', 1, 1, 1),
-    (2, (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Istanbul')::date, '18:00', 2, 2, 2),
-    (3, (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Istanbul')::date + 1, '10:00', 3, 3, 3),
-    (4, (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Istanbul')::date - 1, '16:00', 1, 1, 4) ON CONFLICT DO NOTHING;
-INSERT INTO studio.membership_dues (member_id, period, amount, is_paid) VALUES
-    (1, to_char(CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM'), 1800, true),
-    (2, to_char(CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM'), 1800, false) ON CONFLICT DO NOTHING;
+    SELECT id, (id - 1) % 6 + 1 FROM generate_series(1, 14) AS id ON CONFLICT DO NOTHING;
+INSERT INTO studio.sessions (id, session_date, start_time, lesson_type_id, room_id, trainer_id, capacity)
+    SELECT id, (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Istanbul')::date + day_offset, start_time::time, lesson, room, trainer, capacity
+    FROM (VALUES (1, 0, '17:00', 1, 1, 1, 10), (2, 0, '18:00', 5, 3, 4, 10), (3, 0, '19:00', 4, 2, 2, 2),
+                 (4, 0, '20:00', 2, 1, 3, 10), (5, 1, '10:00', 3, 2, 2, 10), (6, -1, '16:00', 6, 3, 4, 10))
+    AS t(id, day_offset, start_time, lesson, room, trainer, capacity) ON CONFLICT DO NOTHING;
+INSERT INTO studio.session_registrations (id, session_id, member_id) VALUES
+    (1, 1, 1), (2, 1, 2), (3, 1, 3), (4, 2, 4), (5, 3, 5), (6, 3, 6), (7, 3, 7) ON CONFLICT DO NOTHING;
+INSERT INTO studio.membership_dues (member_id, period, amount, is_paid, paid_on)
+    SELECT member_id, to_char(today, 'YYYY-MM'), 1800, paid, CASE WHEN paid THEN today END
+    FROM (VALUES (1, true), (2, false), (3, true)) AS d(member_id, paid),
+         (SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Istanbul')::date AS today) AS t ON CONFLICT DO NOTHING;
 
--- Açık kimliklerle seed sonrası yeni kayıtların kimlikleri çakışmaz; tekrar çalıştırma sequence'i geriye almaz.
-SELECT setval('studio.rooms_id_seq', greatest((SELECT max(id) FROM studio.rooms), (SELECT last_value FROM studio.rooms_id_seq)));
-SELECT setval('studio.trainers_id_seq', greatest((SELECT max(id) FROM studio.trainers), (SELECT last_value FROM studio.trainers_id_seq)));
-SELECT setval('studio.lesson_types_id_seq', greatest((SELECT max(id) FROM studio.lesson_types), (SELECT last_value FROM studio.lesson_types_id_seq)));
-SELECT setval('studio.sessions_id_seq', greatest((SELECT max(id) FROM studio.sessions), (SELECT last_value FROM studio.sessions_id_seq)));
-SELECT setval('studio.members_id_seq', greatest((SELECT max(id) FROM studio.members), (SELECT last_value FROM studio.members_id_seq)));
+-- Açık kimliklerle eklenen örneklerden sonra yeni kayıtların kimlikleri çakışmasın.
+DO $$
+DECLARE t text;
+BEGIN
+    FOREACH t IN ARRAY ARRAY['rooms','trainers','lesson_types','sessions','members','session_registrations'] LOOP
+        EXECUTE format('SELECT setval(%L, greatest((SELECT max(id) FROM studio.%I), (SELECT last_value FROM studio.%I)))',
+            'studio.' || t || '_id_seq', t, t || '_id_seq');
+    END LOOP;
+END $$;
 COMMIT;

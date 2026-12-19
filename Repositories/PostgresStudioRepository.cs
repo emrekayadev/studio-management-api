@@ -17,7 +17,7 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
             SELECT id, session_id, member_id FROM studio.session_registrations LIMIT 0;
             SELECT id, name, monthly_fee FROM studio.members LIMIT 0;
             SELECT member_id, lesson_type_id FROM studio.enrollments LIMIT 0;
-            SELECT member_id, period, amount, is_paid FROM studio.membership_dues LIMIT 0;
+            SELECT member_id, period, amount, is_paid, paid_on FROM studio.membership_dues LIMIT 0;
             """);
         command.ExecuteNonQuery();
     }
@@ -172,14 +172,44 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
 
     // Aylık ödeme kayıtları
     public MembershipDue? GetDue(int memberId, string period) => Query("""
-        SELECT member_id, period, amount, is_paid FROM studio.membership_dues
+        SELECT member_id, period, amount, is_paid, paid_on FROM studio.membership_dues
         WHERE member_id = @id AND period = @period
-        """, row => new MembershipDue(row.GetInt32(0), row.GetString(1), row.GetDecimal(2), row.GetBoolean(3)),
-        ("id", memberId), ("period", period)).SingleOrDefault();
+        """, ReadDue, ("id", memberId), ("period", period)).SingleOrDefault();
     public void SaveDue(MembershipDue due) => Update("""
-        INSERT INTO studio.membership_dues (member_id, period, amount, is_paid) VALUES (@id, @period, @amount, @paid)
-        ON CONFLICT (member_id, period) DO UPDATE SET amount = EXCLUDED.amount, is_paid = EXCLUDED.is_paid
-        """, ("id", due.MemberId), ("period", due.Period), ("amount", due.Amount), ("paid", due.IsPaid));
+        INSERT INTO studio.membership_dues (member_id, period, amount, is_paid, paid_on) VALUES (@id, @period, @amount, @paid, @paidOn)
+        ON CONFLICT (member_id, period) DO UPDATE
+        SET amount = EXCLUDED.amount, is_paid = EXCLUDED.is_paid, paid_on = EXCLUDED.paid_on
+        """, ("id", due.MemberId), ("period", due.Period), ("amount", due.Amount), ("paid", due.IsPaid),
+        ("paidOn", due.PaidOn is { } day ? day : DBNull.Value));
+    public IReadOnlyList<MembershipDue> GetDues(string? period, bool? isPaid)
+    {
+        var sql = "SELECT member_id, period, amount, is_paid, paid_on FROM studio.membership_dues WHERE true";
+        var parameters = new List<(string, object)>();
+        if (period is not null) { sql += " AND period = @period"; parameters.Add(("period", period)); }
+        if (isPaid.HasValue) { sql += " AND is_paid = @paid"; parameters.Add(("paid", isPaid.Value)); }
+        return Query(sql + " ORDER BY period DESC, member_id", ReadDue, parameters.ToArray());
+    }
+    public void DeleteDue(int memberId, string period) => Update(
+        "DELETE FROM studio.membership_dues WHERE member_id = @id AND period = @period", ("id", memberId), ("period", period));
+
+    // Raporlar: tek geçişte iki ayrı toplam. FILTER sayesinde ödenen ile bekleyen birbirine karışmaz.
+    public RevenueTotals GetRevenueTotals(DateOnly start, DateOnly end, string lastPeriod) => Query("""
+        SELECT COALESCE(sum(amount) FILTER (WHERE is_paid), 0), count(*) FILTER (WHERE is_paid),
+               COALESCE(sum(amount) FILTER (WHERE NOT is_paid), 0), count(*) FILTER (WHERE NOT is_paid)
+        FROM studio.membership_dues
+        WHERE (is_paid AND paid_on BETWEEN @start AND @end) OR (NOT is_paid AND period <= @last)
+        """, row => new RevenueTotals(row.GetDecimal(0), (int)row.GetInt64(1), row.GetDecimal(2), (int)row.GetInt64(3)),
+        ("start", start), ("end", end), ("last", lastPeriod)).Single();
+    public IReadOnlyList<DailyCollection> GetDailyCollections(DateOnly start, DateOnly end) => Query("""
+        SELECT paid_on, sum(amount) FROM studio.membership_dues
+        WHERE is_paid AND paid_on BETWEEN @start AND @end GROUP BY paid_on ORDER BY paid_on
+        """, row => new DailyCollection(row.GetFieldValue<DateOnly>(0), row.GetDecimal(1)), ("start", start), ("end", end));
+    public IReadOnlyList<TrainerWorkload> GetTrainerWorkloads(DateOnly start, DateOnly end) => Query("""
+        SELECT t.id, t.name, count(s.id), t.hourly_fee FROM studio.trainers t
+        LEFT JOIN studio.sessions s ON s.trainer_id = t.id AND s.session_date BETWEEN @start AND @end
+        GROUP BY t.id, t.name, t.hourly_fee ORDER BY t.id
+        """, row => new TrainerWorkload(row.GetInt32(0), row.GetString(1), (int)row.GetInt64(2), row.GetDecimal(3)),
+        ("start", start), ("end", end));
 
     private List<T> Query<T>(string sql, Func<NpgsqlDataReader, T> map, params (string Name, object Value)[] parameters)
     {
@@ -201,6 +231,8 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
         return command;
     }
     private int Count(string sql, int id) => Query(sql, row => (int)row.GetInt64(0), ("id", id)).Single();
+    private static MembershipDue ReadDue(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1), row.GetDecimal(2),
+        row.GetBoolean(3), row.IsDBNull(4) ? null : row.GetFieldValue<DateOnly>(4));
     private static Room ReadRoom(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1));
     private static LessonType ReadLessonType(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1));
     private static Trainer ReadTrainer(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1), row.GetDecimal(2));

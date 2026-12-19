@@ -1,8 +1,10 @@
 namespace StudioManagement.Models;
 
-// Üyenin belirli bir aya ait ödeme tutarını ve ödeme durumunu temsil eder.
+// Üyenin bir aya ait aidatı. PaidOn yalnızca ödenmiş kayıtta doludur ve
+// raporun tahsilatı hangi haftaya/aya yazacağını belirler.
 public record MembershipDue(
     int MemberId,
     string Period,
     decimal Amount,
-    bool IsPaid);
+    bool IsPaid,
+    DateOnly? PaidOn = null);

@@ -59,4 +59,11 @@ public interface IStudioRepository
     // Aylık ödeme kayıtları
     MembershipDue? GetDue(int memberId, string period);
     void SaveDue(MembershipDue due);
+    IReadOnlyList<MembershipDue> GetDues(string? period, bool? isPaid);
+    void DeleteDue(int memberId, string period);
+
+    // Raporlar: toplama işini veri kaynağı yapar, servise yalnızca sonuç gelir
+    RevenueTotals GetRevenueTotals(DateOnly start, DateOnly end, string lastPeriod);
+    IReadOnlyList<DailyCollection> GetDailyCollections(DateOnly start, DateOnly end);
+    IReadOnlyList<TrainerWorkload> GetTrainerWorkloads(DateOnly start, DateOnly end);
 }

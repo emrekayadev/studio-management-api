@@ -46,7 +46,7 @@ public class MockStudioRepository : IStudioRepository
             new(6, today.AddDays(-1), new TimeOnly(16, 0), 6, 3, 4)
         ];
         var period = today.ToString("yyyy-MM", CultureInfo.InvariantCulture);
-        dues = [new(1, period, 1800, true), new(2, period, 1800, false)];
+        dues = [new(1, period, 1800, true, today), new(2, period, 1800, false), new(3, period, 1800, true, today)];
     }
 
     // Kopya listeler ve değiştirilemez record'lar, verinin dışarıdan değiştirilmesini önler.
@@ -237,5 +237,35 @@ public class MockStudioRepository : IStudioRepository
             dues.RemoveAll(x => x.MemberId == due.MemberId && x.Period == due.Period);
             dues.Add(due);
         }
+    }
+    public IReadOnlyList<MembershipDue> GetDues(string? period, bool? isPaid)
+    {
+        lock (gate) return dues.Where(x => (period is null || x.Period == period) && (isPaid is null || x.IsPaid == isPaid))
+            .OrderByDescending(x => x.Period, StringComparer.Ordinal).ThenBy(x => x.MemberId).ToArray();
+    }
+    public void DeleteDue(int memberId, string period)
+    {
+        lock (gate) dues.RemoveAll(x => x.MemberId == memberId && x.Period == period);
+    }
+
+    // Raporlar
+    public RevenueTotals GetRevenueTotals(DateOnly start, DateOnly end, string lastPeriod)
+    {
+        lock (gate)
+        {
+            var paid = dues.Where(x => x.IsPaid && x.PaidOn >= start && x.PaidOn <= end).ToArray();
+            var pending = dues.Where(x => !x.IsPaid && string.CompareOrdinal(x.Period, lastPeriod) <= 0).ToArray();
+            return new RevenueTotals(paid.Sum(x => x.Amount), paid.Length, pending.Sum(x => x.Amount), pending.Length);
+        }
+    }
+    public IReadOnlyList<DailyCollection> GetDailyCollections(DateOnly start, DateOnly end)
+    {
+        lock (gate) return dues.Where(x => x.IsPaid && x.PaidOn >= start && x.PaidOn <= end)
+            .GroupBy(x => x.PaidOn!.Value).Select(x => new DailyCollection(x.Key, x.Sum(y => y.Amount))).ToArray();
+    }
+    public IReadOnlyList<TrainerWorkload> GetTrainerWorkloads(DateOnly start, DateOnly end)
+    {
+        lock (gate) return trainers.Select(t => new TrainerWorkload(t.Id, t.Name,
+            sessions.Count(x => x.TrainerId == t.Id && x.Date >= start && x.Date <= end), t.HourlyFee)).ToArray();
     }
 }

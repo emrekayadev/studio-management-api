@@ -44,4 +44,13 @@ BEGIN
     END LOOP;
 END $$;
 
+-- 4) Tahsilat tarihi: haftalık/aylık rapor "ne zaman ödendi" bilgisine dayanır
+ALTER TABLE studio.membership_dues ADD COLUMN IF NOT EXISTS paid_on date;
+-- Eski ödenmiş kayıtların günü bilinmiyor; ait oldukları ayın ilk günü kabul edilir.
+UPDATE studio.membership_dues SET paid_on = (period || '-01')::date WHERE is_paid AND paid_on IS NULL;
+ALTER TABLE studio.membership_dues DROP CONSTRAINT IF EXISTS membership_dues_paid_on_check;
+ALTER TABLE studio.membership_dues ADD CONSTRAINT membership_dues_paid_on_check CHECK (is_paid = (paid_on IS NOT NULL));
+CREATE INDEX IF NOT EXISTS membership_dues_paid_on_idx ON studio.membership_dues(paid_on) WHERE is_paid;
+CREATE INDEX IF NOT EXISTS membership_dues_pending_idx ON studio.membership_dues(period) WHERE NOT is_paid;
+
 COMMIT;
