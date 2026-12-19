@@ -1,8 +1,4 @@
 namespace StudioManagement.DTOs;
 
-public class DashboardSummaryDto
-{
-    public int Rooms { get; set; }
-    public int Members { get; set; }
-    public int Trainers { get; set; }
-}
+// Ana sayfanın üç sayacına giden özet yanıtın alanlarını tanımlar.
+public record DashboardSummaryDto(int Rooms, int Members, int Trainers);
