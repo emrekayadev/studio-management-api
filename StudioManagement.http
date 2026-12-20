@@ -1,6 +1,0 @@
-@StudioManagement_HostAddress = http://localhost:5288
-
-GET {{StudioManagement_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###
