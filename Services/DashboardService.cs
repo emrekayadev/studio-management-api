@@ -3,17 +3,17 @@ using StudioManagement.Repositories;
 
 namespace StudioManagement.Services;
 
+// Kartlardaki sayıları sabit yazmak yerine o anki kayıtlardan hesaplar.
 public class DashboardService(IStudioRepository repository)
 {
     public DashboardSummaryDto GetSummary()
     {
-        var data = repository.GetData();
-        return new DashboardSummaryDto
- {
-     Rooms = data.Rooms.Length,
-     Members = data.Members.Length,
-     Trainers = data.Trainers.Length
-     };
+        var rooms = repository.GetRooms().Count;
+        var members = repository.GetMembers().Count;
+        var trainers = repository.GetTrainers().Count;
+        return new DashboardSummaryDto(
+            rooms,
+            members,
+            trainers);
+    }
 }
-}
-
