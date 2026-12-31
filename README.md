@@ -4,7 +4,7 @@ Torun Akademi, büyüklerimize telefon kullanmayı öğreten bir kurs. Bu .NET 1
 
 Yönergedeki “salon” bu projede **sınıf** olarak geçer; `Room`, `rooms` ve `/api/rooms/…` adları başlangıç projesindeki gibi kaldı.
 
- Yazılım Mimarisi ve BPR215 İnternet Programcılığı I dersleri için **Emre Kaya** tarafından hazırlandı. Arayüzü: [studio-management-starter](https://github.com/emrekayadev/studio-management-starter).
+BPR219 Yazılım Mimarisi ve BPR215 İnternet Programcılığı I dersleri için **Emre Kaya** tarafından hazırlandı. Arayüzü: [studio-management-starter](https://github.com/emrekayadev/studio-management-starter).
 
 ## Çalıştırma
 
@@ -37,17 +37,6 @@ API http://localhost:5050, Swagger http://localhost:5050/swagger adresindedir. A
 
 Kalıcılık kontrolü: Swagger'da üye ekleyin, Supabase **Table Editor → studio.members** tablosunda görün, API'yi kapatıp açın ve `getMembers` ile tekrar okuyun.
 
-## Canlı yayın
-
-Arayüz GitHub Pages'te, API Render'ın ücretsiz planında çalışır (GitHub Pages yalnızca hazır dosya sunar, .NET çalıştıramaz). API ayarı `render.yaml` dosyasındadır. Kurulumda iki gizli değer sorulur; ikisi de depoda tutulmaz:
-
-- `ConnectionStrings__StudioDatabase`: Supabase bağlantı dizesi
-- `Setup__Code`: kurulum kodu (en az 10 karakter)
-
-Yayından sonra site ilk açılışta yönetici hesabı oluşturmanızı ister. Kurulum kodu, siteyi sizden önce bulan birinin yönetici olmasını engeller.
-
-Ücretsiz sunucu bir süre kullanılmayınca uyur; ilk istek bir dakikayı bulabilir.
-
 ## Mimari
 
 ```text
@@ -71,6 +60,49 @@ Controller (HTTP)  →  Service (iş kuralı)  →  IStudioRepository (veri)
 | Tanıtım sayfası | `PublicController` | `PublicProgramService` |
 
 `ApiExceptionFilter` servis hatalarını HTTP yanıtına çevirir: geçersiz giriş **400**, giriş yapılmamış **401**, yetki yetersiz **403**, olmayan kayıt **404**, mevcut kayıtla çakışma **409**, veritabanı hatası **503**.
+
+### Bir isteğin yolu
+
+Örnek, üyeyi oturuma kaydetme: `POST /api/sessions/addSessionMember/{id}`
+
+1. `Controllers/SessionsController.cs` → `AddMember`: isteği alır, servise verir.
+2. `Services/SessionRegistrationService.cs` → `Add`, `EnsurePrerequisite`: kuralı uygular.
+3. `Repositories/PostgresStudioRepository.cs` → `HasEarlierRegistration`: SQL ile sorar.
+4. `studio.session_registrations`: kural tutarsa yeni satır yazılır; tutmazsa `ConflictException` → **409**.
+
+## API uçları
+
+Tamamı Swagger'da denenebilir. Hepsinin başında `/api` vardır.
+
+| Alan | Okuma (GET) | Ekleme (POST) | Güncelleme (PUT) | Silme (DELETE) |
+|---|---|---|---|---|
+| `/members` | `getMembers`, `getMemberById/{id}` | `createMember` | `updateMember/{id}` | `deleteMember/{id}` |
+| `/sessions` | `getSessions`, `getTodaySessions`, `getSessionById/{id}` | `createSession` | `updateSession/{id}` | `deleteSession/{id}` |
+| `/sessions` (katılımcı) | `getSessionMembers/{id}` | `addSessionMember/{id}` | | `removeSessionMember/{id}/{memberId}` |
+| `/rooms` | `getRooms`, `getRoomById/{id}` | `createRoom` | `updateRoom/{id}` | `deleteRoom/{id}` |
+| `/trainers` | `getTrainers`, `getTrainerById/{id}`, `getTrainerFee/{id}` | `createTrainer` | `updateTrainer/{id}`, `updateTrainerFee/{id}` | `deleteTrainer/{id}` |
+| `/lesson-types` | `getLessonTypes`, `getLessonTypeById/{id}` | `createLessonType` | `updateLessonType/{id}` | `deleteLessonType/{id}` |
+| `/dues` | `getDues` | `createDue` | `updateDueStatus/{memberId}/{period}` | `deleteDue/{memberId}/{period}` |
+| `/staff` | `getStaff` | `createStaff` | `updateStaff/{id}`, `resetStaffPassword/{id}` | `deleteStaff/{id}` |
+| `/members` (ders, ücret) | `getMemberLessons/{id}`, `getMemberSessions/{id}`, `getMemberMonthlyFee/{id}`, `getMemberDue/{id}/{period}` | | `updateMemberLessons/{id}`, `updateMemberMonthlyFee/{id}`, `updateMemberDue/{id}/{period}` | |
+| `/auth` | `getSetupStatus` | `setup`, `login`, `logout` | `changePassword` | |
+| `/dashboard`, `/reports`, `/public` | `getDashboardSummary`, `getRevenueReport`, `getProgram` | | | |
+
+`create…` uçları **201**, okuma ve güncelleme **200**, silme **204** döner. `addSessionMember` güncel katılımcı listesini **200** ile döndürür.
+
+## Veritabanı
+
+Supabase'de `studio` şemasında 10 tablo vardır.
+
+| Tablo | İçerik | Bağlı olduğu tablo |
+|---|---|---|
+| `rooms`, `trainers`, `members` | sınıflar, eğitmenler, üyeler | |
+| `lesson_types` | ders türleri | `lesson_types` (`prerequisite_id`, ön koşul) |
+| `sessions` | oturumlar | `rooms`, `trainers`, `lesson_types` |
+| `session_registrations` | oturum kayıtları | `sessions`, `members` |
+| `enrollments` | üyenin seçtiği dersler | `members`, `lesson_types` |
+| `membership_dues` | dönem aidatları | `members` |
+| `staff`, `staff_tokens` | personel ve giriş anahtarları | `staff_tokens` → `staff` |
 
 ## Giriş ve yetkiler
 
@@ -104,7 +136,7 @@ Controller (HTTP)  →  Service (iş kuralı)  →  IStudioRepository (veri)
 
 **Değiştirdiklerim:** örnek veri Torun Akademi'ye uyarlandı, ad/para/dönem kuralları `InputRules`'ta toplandı, hata filtresine 409 eklendi, program sorguları azaltıldı.
 
-**Eklediklerim:** ders ön koşulu; bütün silme işlemleri; sınıf, eğitmen ve ders türü ekleme/düzenleme; üye–oturum kaydı, kontenjan ve bekleme listesi; sınıf/eğitmen çakışma kontrolü; aidat takip uçları; haftalık ve aylık rapor; `02_upgrade.sql`; uçtan uca test; canlı yayın ayarı; çalışan hesapları, giriş ve yetkiler; tanıtım sayfası ucu.
+**Eklediklerim:** ders ön koşulu; bütün silme işlemleri; sınıf, eğitmen ve ders türü ekleme/düzenleme; üye–oturum kaydı, kontenjan ve bekleme listesi; sınıf/eğitmen çakışma kontrolü; aidat takip uçları; haftalık ve aylık rapor; `02_upgrade.sql`; uçtan uca test; çalışan hesapları, giriş ve yetkiler; tanıtım sayfası ucu.
 
 Geliştirme sırasında yapay zekâ (Claude) desteği alındı.
 
